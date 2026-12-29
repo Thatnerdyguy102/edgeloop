@@ -554,6 +554,8 @@ export function classifyHspEvent(event, ctx = {}) {
             if (ctx.expectingMode === true) return { action: 'ignore', reason: '' };
             const ours = mode === HANDY_V3_MODE.HSP && (ctx.modeSessionId === undefined || ctx.modeSessionId === null || session === undefined || session === ctx.modeSessionId);
             if (ours) return { action: 'ignore', reason: '' };
+            // 9 is HRPP, the built-in patterns the action button switches to.
+            if (mode === 9) return { action: 'pattern', reason: '' };
             return { action: 'pause', reason: 'Another app took control of The Handy.' };
         }
         case 'button_event':

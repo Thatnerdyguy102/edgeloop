@@ -19,6 +19,9 @@
 // All fetch calls go through handyRequest(), which classifies the reply and
 // reports failures through the error handler installed by app.js.
 
+import { parseSlideRead, parseVelocityRead, parseModeRead, parseHampState, HANDY_MODE_HRPP, HANDY_MODE_HAMP, HANDY_MODE_HSP } from '../handy-session.js';
+import { HANDY_V3_BASE, v3Headers } from './handy-hsp-protocol.js';
+
 import {
     HANDY_API_BASE,
     HANDY_MODE,
@@ -39,6 +42,15 @@ export let handyConnected = false;
 const VELOCITY_THROTTLE_MS = 400;
 const STROKE_THROTTLE_MS = 1000;
 const OFFLINE_POLL_MS = 10000;
+// How often the device's own stroke and speed are read back, so a change the
+// wearer made with the up/down or left/right buttons is noticed before the
+// next stroke refresh could overwrite it.
+const DEVICE_READ_MS = 700;
+// A read that lands just after EdgeLoop sent a new value may still show the
+// old one; reads inside this window after a send are not trusted.
+const READ_SETTLE_MS = 500;
+// Read-back differences smaller than this are rounding, not a button.
+const READ_TOLERANCE = 1;
 const OFFLINE_POLL_FAILURES = 3;
 // Consecutive dispatch TICKS (not requests: one tick may send /slide and
 // /hamp/velocity together) that must fail before the device is offline.
@@ -80,6 +92,27 @@ let handyPendingVelocity = 0;
 // PUT /slide the device rounded to numbers of its own.
 let hampFaultNotified = false;
 let slideAdjustNotified = false;
+let deviceReadTimer = null;
+let deviceReadInFlight = false;
+let lastSlideSendAt = 0;
+let lastVelocitySendAt = 0;
+let slideSendInFlight = 0;
+// Set when the last PUT /slide was rounded by the device: the device then
+// holds numbers of its own, which must not be mistaken for a button press.
+let slideRounded = false;
+// The range the device is known to hold after a button change, until
+// EdgeLoop sends a different one.
+let deviceHeldRange = null;
+// Mode watch: the action button switches the device to its built-in patterns
+// (HRPP). v3 GET /mode reports that; v2 is the fallback.
+const MODE_READ_MS = 1500;
+let lastModeReadAt = 0;
+let patternModeSeen = false;
+let modeReadUnsupported = false;
+// Set after a button change was adopted, so the next dispatch sends
+// EdgeLoop's stroke for the new range straight away.
+let strokeResendWanted = false;
+let buttonChangeAdoptedAt = 0;
 
 // Every start/stop bumps this. A start promise that resolves after a later
 // command sees a different generation and must not touch the running flag.
@@ -108,7 +141,13 @@ const handlers = {
     onOffline: null,
     onStopUnconfirmed: null,
     onNotice: null,
-    isSessionActive: null
+    isSessionActive: null,
+    onDeviceStroke: null,
+    onDeviceSpeed: null,
+    deviceButtonsWatched: null,
+    onPatternMode: null,
+    getAppId: null,
+    hspOwns: null
 };
 
 // app.js installs UI callbacks here:
@@ -117,7 +156,16 @@ const handlers = {
 //   onStopUnconfirmed(message)  -> a stop the device may have needed was never confirmed by the API
 //   onNotice(message)           -> the device said something worth reading; not an error, not a fault
 //   isSessionActive()           -> true while a session is RUNNING or RAMPDOWN
-export function setHandyHandlers({ onError, onOffline, onStopUnconfirmed, onNotice, isSessionActive } = {}) {
+//   onDeviceStroke(device, sent) -> range|null  the stroke read back differs from `sent`; return the range to keep (clamped), or null
+//   onDeviceSpeed(device, sent)  -> the speed read back differs from `sent`
+//   deviceButtonsWatched()       -> true while button changes should be adopted (a session is running or paused)
+export function setHandyHandlers({ onError, onOffline, onStopUnconfirmed, onNotice, isSessionActive, onDeviceStroke, onDeviceSpeed, deviceButtonsWatched, onPatternMode, getAppId, hspOwns } = {}) {
+    if (onPatternMode !== undefined) handlers.onPatternMode = onPatternMode;
+    if (getAppId !== undefined) handlers.getAppId = getAppId;
+    if (hspOwns !== undefined) handlers.hspOwns = hspOwns;
+    if (onDeviceStroke !== undefined) handlers.onDeviceStroke = onDeviceStroke;
+    if (onDeviceSpeed !== undefined) handlers.onDeviceSpeed = onDeviceSpeed;
+    if (deviceButtonsWatched !== undefined) handlers.deviceButtonsWatched = deviceButtonsWatched;
     if (onError !== undefined) handlers.onError = onError;
     if (onOffline !== undefined) handlers.onOffline = onOffline;
     if (onStopUnconfirmed !== undefined) handlers.onStopUnconfirmed = onStopUnconfirmed;
@@ -442,7 +490,12 @@ export async function connectHandy(key) {
     handyLastSend = 0;
     handyLastStrokeSend = 0;
     resetDeviceNotices();
+    deviceHeldRange = null;
+    slideRounded = false;
+    patternModeSeen = false;
+    lastModeReadAt = 0;
     startOfflinePolling();
+    startDeviceReads();
 
     return {
         battery: parseBatteryLevel(info),
@@ -471,6 +524,8 @@ export function disconnectHandy() {
     handyInfo = null;
     handyLastStrokeSent = { min: -1, max: -1 };
     handyLastVelocitySent = -1;
+    deviceHeldRange = null;
+    stopDeviceReads();
     resetDeviceNotices();
     if (!wasConnected || !key) return Promise.resolve(true);
     return stopForeignDevice(key);
@@ -576,6 +631,7 @@ function sendVelocity(velocity) {
     const v = clampVelocity(velocity);
     if (v === handyLastVelocitySent) return;
     handyLastVelocitySent = v;
+    lastVelocitySendAt = Date.now();
     handyRequest('/hamp/velocity', { method: 'PUT', body: { velocity: v } }).catch(() => {
         // Force a resend on the next tick; a lost velocity update must not
         // leave the device stuck at the previous speed.
@@ -587,8 +643,15 @@ function sendVelocity(velocity) {
 // did not (the range is then re-sent on the next tick).
 function sendSlide(range) {
     handyLastStrokeSent = { min: range.min, max: range.max };
+    lastSlideSendAt = Date.now();
+    slideSendInFlight += 1;
+    slideRounded = false;
+    deviceHeldRange = null;
     return handyRequest('/slide', { method: 'PUT', body: { min: range.min, max: range.max } })
         .then((body) => {
+            slideSendInFlight -= 1;
+            lastSlideSendAt = Date.now();
+            slideRounded = Boolean(describeSlideAdjustment(body, range));
             // The device reports when it did not take our numbers. Said once
             // per connection: it is the same news every tick afterwards.
             const adjusted = describeSlideAdjustment(body, range);
@@ -599,9 +662,190 @@ function sendSlide(range) {
             return true;
         })
         .catch(() => {
+            slideSendInFlight -= 1;
             handyLastStrokeSent = { min: -1, max: -1 };
             return false;
         });
+}
+
+function buttonsWatched() {
+    return typeof handlers.deviceButtonsWatched === 'function' ? Boolean(handlers.deviceButtonsWatched()) : false;
+}
+
+function startDeviceReads() {
+    if (deviceReadTimer !== null) return;
+    deviceReadTimer = unref(setInterval(() => { readDeviceButtons().catch(() => {}); }, DEVICE_READ_MS));
+}
+
+function stopDeviceReads() {
+    if (deviceReadTimer !== null) clearInterval(deviceReadTimer);
+    deviceReadTimer = null;
+}
+
+// Read back the stroke and speed the device holds. A difference from what
+// EdgeLoop last sent is a change made with the device's buttons. Reads never
+// count toward offline detection and never report errors: a failed read only
+// means this check is skipped. Exported for tests.
+export async function readDeviceButtons() {
+    if (!handyConnected || !handyKey || deviceReadInFlight) return;
+    if (handySwitching) return;
+    const key = handyKey;
+    deviceReadInFlight = true;
+    try {
+        await checkPatternMode(key);
+        if (!handyConnected || handyKey !== key) return;
+        if (patternModeSeen) return;
+        if (!handyIsHampRunning || !buttonsWatched()) return;
+        let adopted = false;
+        const now = Date.now();
+        if (slideSendInFlight === 0 && handyLastStrokeSent.min >= 0 && !slideRounded && now - lastSlideSendAt > READ_SETTLE_MS) {
+            let body = null;
+            try { body = await handyRequest('/slide', { key, countFailure: false }); } catch (e) { body = null; }
+            const dev = parseSlideRead(body);
+            const sent = handyLastStrokeSent;
+            if (dev && handyConnected && handyKey === key && handyIsHampRunning && sent.min >= 0
+                && (Math.abs(dev.min - sent.min) > READ_TOLERANCE || Math.abs(dev.max - sent.max) > READ_TOLERANCE)) {
+                if (typeof handlers.onDeviceStroke === 'function') {
+                    try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
+                }
+                // The session range changed (or the change was ignored).
+                // Either way the next dispatch sends EdgeLoop's own stroke
+                // for the range now in force, instead of leaving the
+                // device on the range its buttons set.
+                adopted = true;
+                strokeResendWanted = true;
+                handyLastStrokeSend = 0;
+                buttonChangeAdoptedAt = Date.now();
+            }
+        }
+        const now2 = Date.now();
+        if (handyLastVelocitySent > 0 && now2 - lastVelocitySendAt > READ_SETTLE_MS) {
+            let body = null;
+            try { body = await handyRequest('/hamp/velocity', { key, countFailure: false }); } catch (e) { body = null; }
+            const v = parseVelocityRead(body);
+            if (v !== null && handyConnected && handyKey === key && handyIsHampRunning && handyLastVelocitySent > 0
+                && Math.abs(v - handyLastVelocitySent) > READ_TOLERANCE) {
+                const sent = handyLastVelocitySent;
+                // The device holds v now; treat it as the last sent speed so
+                // the next target from the session intensity is compared
+                // against what the device really has.
+                handyLastVelocitySent = Math.round(v);
+                if (typeof handlers.onDeviceSpeed === 'function') {
+                    try { handlers.onDeviceSpeed(v, sent); } catch (e) {}
+                }
+                adopted = true;
+                buttonChangeAdoptedAt = Date.now();
+            }
+        }
+        if (adopted) await restartIfButtonPaused(key);
+        else if (buttonChangeAdoptedAt && Date.now() - buttonChangeAdoptedAt < 4000) await restartIfButtonPaused(key);
+    } finally {
+        deviceReadInFlight = false;
+    }
+}
+
+function sessionActive() {
+    return typeof handlers.isSessionActive === 'function' ? Boolean(handlers.isSessionActive()) : false;
+}
+
+function hspOwnsDevice() {
+    return typeof handlers.hspOwns === 'function' ? Boolean(handlers.hspOwns()) : false;
+}
+
+// A button can leave HAMP stopped until the next command starts it again.
+// Only looked at just after a button change was adopted, so a stop from the
+// power button is not fought.
+async function restartIfButtonPaused(key) {
+    if (!sessionActive() || !handyIsHampRunning || handyStartInFlight || hspOwnsDevice()) return;
+    let body = null;
+    try { body = await handyRequest('/hamp/state', { key, countFailure: false }); } catch (e) { return; }
+    const st = parseHampState(body);
+    if (st !== 1 || !handyConnected || handyKey !== key || !sessionActive() || !handyIsHampRunning) return;
+    const velocity = handyLastVelocitySent > 0 ? handyLastVelocitySent : handyPendingVelocity;
+    if (!(velocity > 0)) return;
+    handyIsHampRunning = false;
+    strokeResendWanted = true;
+    startHamp(velocity, Promise.resolve(true));
+}
+
+async function readModeV3(key) {
+    const appId = typeof handlers.getAppId === 'function' ? handlers.getAppId() : '';
+    if (!appId || typeof fetch !== 'function') return null;
+    try {
+        const res = await fetch(`${HANDY_V3_BASE}/mode`, { method: 'GET', headers: v3Headers(appId, key) });
+        let data = null;
+        try { data = await res.json(); } catch (e) { data = null; }
+        if (!res.ok && (res.status === 401 || res.status === 403)) { modeReadUnsupported = true; return null; }
+        return parseModeRead(data);
+    } catch (e) {
+        return null;
+    }
+}
+
+async function readModeV2(key) {
+    try {
+        const body = await handyRequest('/mode', { key, countFailure: false });
+        return parseModeRead(body);
+    } catch (e) {
+        return null;
+    }
+}
+
+// The action button's single click switches the device into its built-in
+// pattern mode (HRPP). The press itself is handled by the device, so it is
+// detected as an unexpected switch to HRPP while EdgeLoop is connected.
+// EdgeLoop never selects HRPP itself, so seeing it is the button. Long
+// presses are not mapped. Exported for tests.
+// The beat-sync event stream saw the switch to pattern mode.
+export function notePatternModeFromEvents() {
+    if (!handyConnected || !handyKey || patternModeSeen) return Promise.resolve(false);
+    patternModeSeen = true;
+    if (typeof handlers.onPatternMode === 'function') {
+        try { handlers.onPatternMode(); } catch (e) {}
+    }
+    return restoreHandyControl(handyKey).then(() => true);
+}
+
+export async function checkPatternMode(key = handyKey, { force = false } = {}) {
+    if (!handyConnected || !key) return false;
+    const now = Date.now();
+    if (!force && now - lastModeReadAt < MODE_READ_MS) return false;
+    lastModeReadAt = now;
+    let mode = modeReadUnsupported ? null : await readModeV3(key);
+    if (mode === null) mode = await readModeV2(key);
+    if (mode === null || !handyConnected || handyKey !== key) return false;
+    if (mode !== HANDY_MODE_HRPP) {
+        if (mode === HANDY_MODE_HAMP || mode === HANDY_MODE_HSP) patternModeSeen = false;
+        return false;
+    }
+    if (patternModeSeen) return false;
+    patternModeSeen = true;
+    if (typeof handlers.onPatternMode === 'function') {
+        try { handlers.onPatternMode(); } catch (e) {}
+    }
+    await restoreHandyControl(key);
+    return true;
+}
+
+// Put the device back under EdgeLoop: HAMP mode, and forget the motion
+// state so the next dispatch starts HAMP again if the session is still
+// running. A pause the Edged action already made stays a pause, because a
+// paused session dispatches speed 0.
+async function restoreHandyControl(key) {
+    try {
+        await handyRequest('/mode', { method: 'PUT', body: { mode: HANDY_MODE.HAMP }, key, countFailure: false });
+    } catch (e) {}
+    if (!handyConnected || handyKey !== key) return;
+    handyIsHampRunning = false;
+    handyLastStrokeSent = { min: -1, max: -1 };
+    handyLastVelocitySent = -1;
+    strokeResendWanted = true;
+    // Stay latched until a later read shows HAMP or HSP again, so one click
+    // is not counted twice while the device is still leaving pattern mode.
+}
+
+function finiteRange(r) {
+    return r && Number.isFinite(r.min) && Number.isFinite(r.max);
 }
 
 // Main dispatch entry point. strokeMin/strokeMax are physical sleeve percents
@@ -624,6 +868,7 @@ export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false,
         if (handyIsHampRunning || force || handyStartInFlight || handyMotionUnknown) {
             stopWithRetry(handyKey).catch(() => {});
             handyLastStrokeSent = { min: -1, max: -1 };
+            deviceHeldRange = null;
         }
         return;
     }
@@ -634,7 +879,11 @@ export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false,
     const range = applyEndMargin(normalizeSlideRange(strokeMin, strokeMax, envMin, envMax), endMargin);
     const rangeChanged = range.min !== handyLastStrokeSent.min || range.max !== handyLastStrokeSent.max;
     let rangeConfirmed = Promise.resolve(true);
-    if (force || rangeChanged || (now - handyLastStrokeSend > STROKE_THROTTLE_MS)) {
+    // While the device holds a stroke the wearer set with its buttons, the
+    // once-a-second refresh must not put EdgeLoop's previous range back.
+    const resend = strokeResendWanted;
+    strokeResendWanted = false;
+    if (force || resend || rangeChanged || (now - handyLastStrokeSend > STROKE_THROTTLE_MS)) {
         handyLastStrokeSend = now;
         rangeConfirmed = sendSlide(range);
     }

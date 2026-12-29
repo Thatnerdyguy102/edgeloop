@@ -71,6 +71,17 @@ function toInt(value) {
     return Number.isFinite(n) ? Math.round(n) : null;
 }
 
+// Maximum heart rates saved by live calibration may have one decimal place.
+export function toHrCeiling(value) {
+    if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
+        return Math.round(value * 10) / 10;
+    }
+    if (typeof value === 'string' && /^\s*\d+\.\d+\s*$/.test(value)) {
+        return Math.round(Number(value) * 10) / 10;
+    }
+    return toInt(value);
+}
+
 function clamp(value, lo, hi) {
     return Math.max(lo, Math.min(hi, value));
 }
@@ -85,7 +96,7 @@ export function sanitizeHrLimits(rawMin, rawMax, lastGood = {}) {
     const fallbackMax = Number.isFinite(lastGood.maxHr) ? lastGood.maxHr : DEFAULT_MAX_HR;
     const invalid = [];
     let minHr = toInt(rawMin);
-    let maxHr = toInt(rawMax);
+    let maxHr = toHrCeiling(rawMax);
     if (minHr === null || minHr < 30 || minHr > 250) {
         invalid.push('min');
         minHr = fallbackMin;
@@ -718,7 +729,7 @@ export function sanitizeStoredHrLimits(rawMin, rawMax) {
 // The both-toys climax, stored on its own. Missing or nonsense falls back
 // to the factory number. It does not have to sit under the single-stim max.
 export function sanitizeStoredDualMax(raw, fallback = DEFAULT_DUAL_MAX_HR, minHr = DEFAULT_MIN_HR) {
-    const n = toInt(raw);
+    const n = toHrCeiling(raw);
     const safe = Number.isFinite(fallback) ? fallback : DEFAULT_DUAL_MAX_HR;
     const floor = Number.isFinite(minHr) ? minHr : DEFAULT_MIN_HR;
     if (n !== null && n > floor && n <= 250) return n;

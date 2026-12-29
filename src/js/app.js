@@ -38,6 +38,7 @@ import {
 import {
     ORGASM_BOOST_CAP,
     computeEffectiveCeiling,
+    toHrCeiling,
     sanitizeHrLimits,
     parseSessionDuration,
     oracleTiming,
@@ -67,16 +68,47 @@ import { createWriteCoalescer } from './write-coalescer.js';
 import { planBannerUpdate, canClearBanner, hiddenBannerState, BANNER_OWNER_ANY } from './alert-banner.js';
 import { pushSample, buildFunscripts, toFunscript } from './funscript.js';
 import { createSessionLog, buildSessionExport, pauseReasonFromSource } from './session-telemetry.js';
+import {
+    createLiveCalibration, resetLiveCalibration, liveCalibrationDirty, liveCalibrationActive,
+    syncLiveCalibration, appliedLiveHr, appliedLiveHrv, tunedHrv, setLiveCalibration,
+    recordLiveSample, markLiveCalibration, saveLiveCalibration, discardLiveCalibration,
+    describeLiveEvent, clampLiveEase, liveHrFloor
+} from './live-calibration.js';
 import { formatLiveHr } from './hr-readout.js';
+import {
+    createHrvTracker,
+    resetHrvTracker,
+    restartHrvBaseline,
+    pushRrIntervals,
+    updateHrvState,
+    hrvEdgeDecision,
+    formatRmssd,
+    clampHrvWindowSeconds,
+    clampHrvThresholdPercent,
+    clampHrvSustainSeconds,
+    clampHrvBaselineSeconds,
+    clampHrvBaselineMs,
+    clampHrvWeight,
+    resolveHrvCombine,
+    resolveHrvDirection,
+    clampHrvStrongAlonePercent,
+    clampHrvSlightHrPercent,
+    clampHrvSlightHrvPercent
+} from './hrv.js';
 import { FOCUS_LOST_TEXT, pageIsInFront } from './page-focus.js';
 import { drawTelemetryChart, shouldDrawPullbackLine, watchChartResize } from './chart.js';
 import { connectBleHeartRate, disconnectBle, isBleConnected, isBleReconnecting, bindBlePageLifecycle } from './hardware/ble.js';
 import { describeBluetoothSupport, describeBleError } from './hardware/ble-protocol.js';
 import { createHrWatchdog, clampStaleSeconds } from './hr-watchdog.js';
-import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo } from './hardware/handy.js';
+import {
+    createHandySession, beginHandySession, endHandySession, setStartingIntensity, currentIntensity,
+    intensityChanged, strokeChanged, adoptDeviceRange, mapStrokeToSessionRange, currentStroke, setStartingStroke,
+    intensityForDeviceSpeed, intensityForPlaybackRate, setSessionIntensity, savedStartingValues, markSaved
+} from './handy-session.js';
+import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents } from './hardware/handy.js';
 import { createHandyHsp } from './hardware/handy-hsp.js';
 import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from './hardware/handy-hsp-protocol.js';
-import { normalizeEnvelope, applyEndMargin, clampEndMargin } from './hardware/handy-protocol.js';
+import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
 import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS } from './patterns.js';
 import { APP_VERSION, parseChangelog, GITHUB_CHANGELOG_URL, GITHUB_RELEASES_URL } from './version.js';
 import {
@@ -300,6 +332,8 @@ const isRemotePage = isRemoteController || isRemoteViewer;
 const SESSION_LOG_KEY = 'edgeloop_session_log';
 const sessionLog = createSessionLog();
 let sessionLogOptIn = safeParse(SESSION_LOG_KEY, false) === true;
+const liveCalibration = createLiveCalibration();
+let liveCalibrationMessage = '';
 // A remote Pause sets this before the transport click, so the log can tell
 // a partner's pause from the button on this page.
 let pendingPauseReason = '';
@@ -323,7 +357,10 @@ const handyHsp = (!isRemotePage && scriptFeed) ? createHandyHsp({
     getAppId: () => resolveApplicationId(safeGet(HANDY_APP_ID_STORAGE_KEY, '') || ''),
     handlers: {
         onPause: (reason) => triggerDisconnectAlert(reason, 'handy'),
-        onOffline: (reason) => triggerDisconnectAlert(reason || 'The Handy went offline.', 'handy')
+        onOffline: (reason) => triggerDisconnectAlert(reason || 'The Handy went offline.', 'handy'),
+        onDeviceStroke: (device, sent) => adoptHandyHspStroke(device, sent),
+        onPatternMode: () => { notePatternModeFromEvents(); },
+        onDeviceRate: (rate) => adoptHandyRate(rate)
     }
 }) : null;
 let handyHspReleasing = null;
@@ -547,7 +584,9 @@ function paintEdgedButton() {
     const calibrating = state.activeMode === 'calibrate';
     btn.title = calibrating
         ? 'You are on the edge. Saves this heart rate as your max and eases the toys down, before an orgasm.'
-        : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
+        : liveCalibrationActive(liveCalibration, state.activeMode)
+            ? 'Live Edge Calibration: mark a missed edge and tune the session thresholds. The session keeps running.'
+            : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
 }
 
 function commitEdge({ countNnn = true } = {}) {
@@ -604,7 +643,7 @@ function readHrLimits() {
     const maxInput = document.getElementById('maxHr');
     const dualInput = document.getElementById('dualMaxHr');
     const limits = sanitizeHrLimits(minInput?.value, maxInput?.value, state.lastGoodHrLimits || {});
-    const dualRaw = parseInt(dualInput?.value, 10);
+    const dualRaw = toHrCeiling(dualInput?.value) ?? NaN;
     const dualFallback = Number.isFinite(state.lastGoodHrLimits?.dualMaxHr)
         ? state.lastGoodHrLimits.dualMaxHr
         : (advancedSettings.dualMaxHr || 125);
@@ -858,12 +897,18 @@ function checkReadiness() {
     renderPlayerHardwareNotice();
 }
 
+// Handy button changes (up/down stroke, left/right speed) for this session.
+const handySession = createHandySession();
+setStartingIntensity(handySession, state.intensityValue);
+
 // Center Intensity Slider
 const intensitySlider = document.getElementById('intensitySlider');
 const intensityValDisplay = document.getElementById('intensityValDisplay');
 intensitySlider?.addEventListener('input', (e) => {
     const val = parseInt(e.target.value, 10);
     state.intensityValue = val;
+    setStartingIntensity(handySession, val);
+    renderHandySession();
     const pct = Math.round(50 + val);
     if (intensityValDisplay) {
         intensityValDisplay.textContent = val === 50 ? "100% (Default Balanced)" : `${pct}% (${val > 50 ? 'Intense' : 'Gentle'})`;
@@ -997,6 +1042,8 @@ function applyHwEnvelopeInput(changed, commit = false, source = null) {
         if ((commit || el !== edited) && String(el.value) !== String(env.max)) el.value = env.max;
     });
     persistSettings();
+    setStartingStroke(handySession, { min: env.min, max: env.max });
+    renderHandySession();
     updateHwEnvelopeDisplay();
     updateEngine();
 }
@@ -1084,6 +1131,38 @@ function isUncappedClimb(mode = state.activeMode) {
 }
 
 function workingCeiling(minHr, typedMaxHr) {
+    return tunedWorkingCeiling(baseWorkingCeiling(minHr, typedMaxHr), minHr, typedMaxHr);
+}
+
+function liveCalibrationContext(base, minHr, typedMaxHr) {
+    return {
+        minHr,
+        maxHr: typedMaxHr,
+        dualMaxHr: base.dualMaxHr,
+        hrvThreshold: clampHrvThresholdPercent(advancedSettings.hrvThresholdPercent),
+        target: base.usingDual ? 'dual' : 'single',
+        baseHr: base.maxHr,
+        mode: state.activeMode,
+        idle: state.sessionStatus === 'IDLE'
+    };
+}
+
+function currentLiveContext() {
+    const limits = readHrLimits();
+    const base = baseWorkingCeiling(limits.minHr, limits.maxHr);
+    return { base, ctx: liveCalibrationContext(base, limits.minHr, limits.maxHr) };
+}
+
+function tunedWorkingCeiling(base, minHr, typedMaxHr) {
+    if (isRemotePage) return base;
+    if (!liveCalibration.enabled && !liveCalibrationDirty(liveCalibration)) return base;
+    const target = base.usingDual ? 'dual' : 'single';
+    syncLiveCalibration(liveCalibration, liveCalibrationContext(base, minHr, typedMaxHr));
+    const maxHr = appliedLiveHr(liveCalibration, base.maxHr, minHr, target, state.activeMode);
+    return maxHr === base.maxHr ? base : { ...base, maxHr };
+}
+
+function baseWorkingCeiling(minHr, typedMaxHr) {
     const { dual } = stimulationRoles();
     return computeEffectiveCeiling({
         minHr,
@@ -1201,6 +1280,13 @@ function updateEngine() {
     if (ceilingText) ceilingText.textContent = max;
     ceilingBadge?.classList.toggle('hidden', max === typedMax);
 
+    const hrvNow = Date.now();
+    const hrvSnapshot = refreshHrv(hrvNow);
+    if (state.sessionStatus !== 'IDLE') recordLiveSampleThrottled(hrvNow, hrvSnapshot);
+    const hrvDecision = hrvEdgeDecision(hrvSnapshot, { hr: sensorHr, minHr: min, maxHr: max, tracker: hrvTracker, now: hrvNow });
+    state.hrvHolding = Boolean(hrvDecision && hrvDecision.signal);
+    state.hrvAgreeHold = Boolean(hrvDecision && hrvDecision.combine === 'agree' && hrvDecision.agreeHold);
+
     const holdPct = clampEdgeHoldPercent(advancedSettings.edgeHoldPercent);
     const triggerHr = resolveEdgeTriggerHr(max, holdPct, min);
     const holdBadge = document.getElementById('edgeHoldBadge');
@@ -1221,7 +1307,7 @@ function updateEngine() {
         orgasmMode: state.orgasmMode,
         orgasmBoost: state.orgasmMode ? state.orgasmBoost : 0,
         gamma: advancedSettings.gammaCurve,
-        intensityValue: state.intensityValue,
+        intensityValue: currentIntensity(handySession),
         speedSlowest: advancedSettings.speedSlowest,
         speedFastest: advancedSettings.speedFastest,
         edgeStrokeDepth: advancedSettings.edgeStrokeDepth,
@@ -1253,7 +1339,8 @@ function updateEngine() {
         orgasmFromStrokeMin: state.orgasmFromStrokeMin,
         orgasmFromStrokeMax: state.orgasmFromStrokeMax,
         scriptSettings: advancedSettings,
-        scriptReleasedAt: state.scriptReleasedAt
+        scriptReleasedAt: state.scriptReleasedAt,
+        hrvEdge: hrvDecision
     });
     if (result.scriptReleasedAt !== undefined) state.scriptReleasedAt = result.scriptReleasedAt;
     if (scriptFeed) {
@@ -1388,6 +1475,7 @@ function updateEngine() {
     if (prostateBar) prostateBar.style.width = `${secondary}%`;
     dispatchHardware(sentPrimary, secondary, result.strokeMinPercent, result.strokeMaxPercent);
     paintPlayerHud();
+    renderLiveCalibration();
 }
 
 // Physical stroke bounds to send to the toys. engine.js has ALREADY mapped
@@ -1397,8 +1485,21 @@ function effectiveStrokeRange(strokeMin, strokeMax) {
     return { min: strokeMin, max: strokeMax, env };
 }
 
+// The saved Handy setup stroke range (0-100), before the end-stop margin.
+function handySavedRange() {
+    return normalizeEnvelope(advancedSettings.handyHwMin, advancedSettings.handyHwMax);
+}
+
+// The range limits in force: the session range the Handy buttons moved to,
+// otherwise the saved setup range.
+function handyActiveRange() {
+    return strokeChanged(handySession) ? currentStroke(handySession) : handySavedRange();
+}
+
 function handyHspWindow() {
-    const env = normalizeEnvelope(advancedSettings.handyHwMin, advancedSettings.handyHwMax);
+    // Beat sync strokes across the whole range in force, pulled off the ends
+    // by the end-stop margin exactly as the saved range is.
+    const env = handyActiveRange();
     return { envMin: env.min, envMax: env.max, endMargin: advancedSettings.handyEndMargin };
 }
 
@@ -1480,7 +1581,22 @@ function dispatchHardware(primarySpeed, secondarySpeed, strokeMin, strokeMax, fo
     // for. A T-Code or Intiface linear axis takes a wider zone as a longer,
     // slower stroke rather than a faster one, so they keep the envelope as is.
     const handyPlan = routeTheHandy(primarySpeed, targetHandySpeed, range, force);
-    if (handyPlan) dispatchHandy(handyPlan.speed, handyPlan.min, handyPlan.max, force, range.env.min, range.env.max, advancedSettings.handyEndMargin);
+    let handyEnv = range.env;
+    if (handyPlan && strokeChanged(handySession)) {
+        // The buttons moved the session range limits. EdgeLoop's stroke is
+        // the one it generated, placed inside the session range instead of
+        // the saved one, and the session range is the bound the driver keeps.
+        const saved = handySavedRange();
+        const session = currentStroke(handySession);
+        if (handyPlan.speed > 0) {
+            const mapped = mapStrokeToSessionRange({ min: handyPlan.min, max: handyPlan.max }, saved, session);
+            handyPlan.min = mapped.min;
+            handyPlan.max = mapped.max;
+        }
+        handyEnv = session;
+    }
+    if (handyPlan) handySession.lastHandyStroke = { min: handyPlan.min, max: handyPlan.max };
+    if (handyPlan) dispatchHandy(handyPlan.speed, handyPlan.min, handyPlan.max, force, handyEnv.min, handyEnv.max, advancedSettings.handyEndMargin);
     // Intiface linear axes run on their own per-leg timers; this call only
     // updates the planner inputs (and, with force, issues StopAllDevices).
     dispatchIntiface(primarySpeed, secondarySpeed, range.min, range.max, range.env.min, range.env.max, force);
@@ -1712,6 +1828,7 @@ function pickSessionTargetSeconds() {
 // stops, on Reset, and again on START so a new run can never inherit time,
 // edges or motion samples from the previous one.
 function resetSessionCounters() {
+    restartHrvBaseline(hrvTracker);
     state.sessionSeconds = 0;
     state.chosenTargetSeconds = 0;
     state.durationMinSeconds = 0;
@@ -1821,7 +1938,7 @@ function tickSessionGuardsAndGames() {
         { holdSeconds: state.edgeStallSeconds, pauseSeconds: state.stallPauseElapsed, engaged: state.stallGuardEngaged },
         {
             armed: guardArmed,
-            isEdged: Number.isFinite(state.edgeTriggerHr) ? hr >= state.edgeTriggerHr : state.isEdged,
+            isEdged: (Number.isFinite(state.edgeTriggerHr) ? hr >= state.edgeTriggerHr : state.isEdged) || hrvGuardHold(),
             holdTimeoutSeconds: advancedSettings.stallGuardSeconds,
             pauseTimeoutSeconds: advancedSettings.stallPauseSeconds
         }
@@ -1926,7 +2043,7 @@ function tickSessionGuardsAndGames() {
             // pulse has genuinely dropped below the release band; resetting it
             // while HR still sits at the ceiling would count a phantom edge.
             state.oracleTimer += 1;
-            if (state.oracleTimer >= 28 && gameEdgeReleased(hr, ceiling, state.edgeTriggerHr, { orgasmMode: state.orgasmMode })) {
+            if (state.oracleTimer >= 28 && gameEdgeReleased(hr, ceiling, state.edgeTriggerHr, { orgasmMode: state.orgasmMode }) && !hrvGuardHold()) {
                 state.oracleState = 'APPROACH';
                 state.oracleTimer = 0;
                 state.isEdged = false;
@@ -1950,7 +2067,7 @@ function tickSessionGuardsAndGames() {
             { state: state.trainState, holdSeconds: state.trainHoldSeconds, edgesDone: state.trainEdgesDone },
             {
                 isEdged: state.isEdged,
-                released: gameEdgeReleased(hr, ceiling, state.edgeTriggerHr, { orgasmMode: state.orgasmMode }),
+                released: gameEdgeReleased(hr, ceiling, state.edgeTriggerHr, { orgasmMode: state.orgasmMode }) && !hrvGuardHold(),
                 holdGoal: advancedSettings.trainHoldSeconds,
                 edgesGoal: advancedSettings.trainEdges,
                 orgasmMode: state.orgasmMode
@@ -2075,7 +2192,52 @@ setInterval(() => {
 // Every packet refreshes the watchdog's packet clock; only a usable BPM
 // (35-250) updates the displayed pulse, the history and the engine, so a
 // 0 BPM "no contact" packet holds the last value instead of dropping to 0.
-function recordHrReading(bpm, sensorContact = null, now = Date.now()) {
+// Live RMSSD tracker. Fed from the RR intervals on each heart-rate packet.
+const hrvTracker = createHrvTracker();
+let hrvSnapshotCache = null;
+
+function refreshHrv(now = Date.now()) {
+    const running = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED';
+    const savedThreshold = clampHrvThresholdPercent(advancedSettings.hrvThresholdPercent);
+    const liveThreshold = appliedLiveHrv(liveCalibration, savedThreshold, state.activeMode);
+    const settings = liveThreshold === savedThreshold
+        ? advancedSettings
+        : { ...advancedSettings, hrvThresholdPercent: liveThreshold };
+    const snap = updateHrvState(hrvTracker, settings, { now, sessionRunning: running });
+    hrvSnapshotCache = snap;
+    paintHrv(snap);
+    return snap;
+}
+
+function paintHrv(snap) {
+    const box = document.getElementById('hrvReadout');
+    const value = document.getElementById('hrvDisplay');
+    // Shown whenever the monitor has sent RR intervals, so the wearer can
+    // watch RMSSD and pick thresholds before turning HRV detection on.
+    const show = hrvTracker.sawRr;
+    if (box) {
+        box.classList.toggle('hidden', !show);
+        box.classList.toggle('flex', show);
+    }
+    if (value) value.textContent = formatRmssd(snap && snap.rmssd);
+    const status = document.getElementById('hrvStatusText');
+    if (status && snap) {
+        const ms = (v) => (Number.isFinite(v) ? `${Math.round(v)} ms` : '--');
+        const pct = Number.isFinite(snap.changePercent) ? `${snap.changePercent >= 0 ? '' : '+'}${Math.round(-snap.changePercent)}%` : '--';
+        const words = {
+            off: 'HRV detection is off.',
+            'no-rr': 'No RR intervals received yet. HRV needs a monitor that sends them (most chest straps do).',
+            collecting: 'Collecting RR intervals...',
+            baseline: 'Learning your RMSSD baseline...',
+            ready: 'RMSSD ready. The baseline is learned once a session starts.',
+            live: snap.signal ? 'HRV signal is past the threshold.' : 'HRV live.'
+        };
+        status.textContent = `${words[snap.status] || ''} RMSSD ${ms(snap.rmssd)}, baseline ${ms(snap.baselineMs)}, change ${pct}.`;
+    }
+}
+
+function recordHrReading(bpm, sensorContact = null, now = Date.now(), rrIntervalsMs = null) {
+    if (Array.isArray(rrIntervalsMs) && rrIntervalsMs.length) pushRrIntervals(hrvTracker, rrIntervalsMs, now, sensorContact);
     const valid = hrWatchdog.recordPacket(now, bpm, sensorContact);
     state.hrNoContact = !valid || sensorContact === false;
     document.getElementById('hrContactHint')?.classList.toggle('hidden', !state.hrNoContact);
@@ -2439,6 +2601,10 @@ function startOrResumeSession() {
     let resumingRampdown = false;
     if (state.sessionStatus === 'IDLE') {
         // A fresh run never inherits time, edges or samples from the last one.
+        resetLiveCalibration(liveCalibration);
+        liveCalibrationMessage = '';
+        beginHandySession(handySession, { intensity: state.intensityValue, stroke: handySavedRange() });
+        renderHandySession();
         resetSessionCounters();
         setOrgasmMode(false, { settle: false });
         funscriptSessionStart = Date.now();
@@ -2455,7 +2621,13 @@ function startOrResumeSession() {
         // Resume into the rampdown where it left off, not back to RUNNING.
         resumingRampdown = state.resumeStatus === 'RAMPDOWN' && state.rampdownSecondsLeft > 0;
     }
+    const liveFreshStart = state.sessionStatus === 'IDLE';
     state.sessionStatus = resumingRampdown ? 'RAMPDOWN' : 'RUNNING';
+    if (liveFreshStart && liveCalibration.enabled) {
+        ensureLiveLogging();
+        syncLiveCalibration(liveCalibration, currentLiveContext().ctx);
+        logLiveCalibration({ type: 'enabled', loggingWasOn: Boolean(liveCalibration.loggingWasOn) });
+    }
     state.resumeStatus = null;
     state.pauseReason = '';
     clearHrSignalPause();
@@ -2504,8 +2676,16 @@ stopBtn?.addEventListener('click', () => {
     stopSession("Stopped");
 });
 
-document.getElementById('edgedBtn')?.addEventListener('click', () => {
+// The on-screen Edged button. The Handy action button does the same thing.
+function pressEdged(source = 'screen') {
     if (isRemoteViewer || isRemoteController) return;
+    if (liveCalibrationActive(liveCalibration, state.activeMode)) {
+        markLiveEdge(source);
+        checkReadiness();
+        syncTelemetry();
+        updateEngine();
+        return;
+    }
     if (state.activeMode === 'calibrate') {
         markCalibrationEdge();
         checkReadiness();
@@ -2521,6 +2701,389 @@ document.getElementById('edgedBtn')?.addEventListener('click', () => {
     checkReadiness();
     syncTelemetry();
     updateEngine();
+}
+
+document.getElementById('edgedBtn')?.addEventListener('click', () => pressEdged());
+
+// ---- Live Edge Calibration (src/js/live-calibration.js) ----
+// While the toggle is on, the Handy action button and the on-screen Edged
+// button mark a missed edge and tune this session's thresholds. Tuned values
+// are never written to the saved settings unless Save is pressed.
+
+let liveHistoryId = null;
+let liveEndedLog = null;
+
+function liveSample(now = Date.now(), snap = hrvSnapshotCache) {
+    const hrOk = Boolean(state.hrReadingSeen || state.simEngaged)
+        && !state.hrNoContact
+        && pulseIsFresh(now)
+        && Number.isFinite(state.hrCurrent)
+        && state.hrCurrent >= 35;
+    const hrvOk = Boolean(advancedSettings.hrvEnabled === true && snap && snap.enabled && snap.usable
+        && Number.isFinite(snap.changePercent) && clampHrvWeight(advancedSettings.hrvWeight) > 0);
+    return {
+        at: now,
+        hr: hrOk ? state.hrCurrent : null,
+        hrv: hrvOk ? snap.changePercent : null,
+        rmssd: hrvOk ? snap.rmssd : null,
+        hrvBaseline: hrvOk ? snap.baselineMs : null
+    };
+}
+
+function recordLiveSampleThrottled(now, snap) {
+    const samples = liveCalibration.samples;
+    const last = samples[samples.length - 1];
+    if (last && now - last.at < 250 && now >= last.at) return;
+    recordLiveSample(liveCalibration, liveSample(now, snap));
+}
+
+function ensureLiveLogging() {
+    if (isRemotePage) return;
+    if (!sessionLogOptIn) {
+        sessionLogOptIn = true;
+        safeSet(SESSION_LOG_KEY, true);
+        paintSessionLogOptIn();
+    }
+}
+
+function liveThresholdValues() {
+    const { base, ctx } = currentLiveContext();
+    syncLiveCalibration(liveCalibration, ctx);
+    const target = ctx.target;
+    const c = liveCalibration;
+    const drop = c.hrDrop[target];
+    // After a session, and while calibration is switched off, the panel still
+    // shows the tuned values so they can be saved.
+    const hrCurrent = drop
+        ? Math.min(base.maxHr, Math.max(liveHrFloor(ctx.minHr, base.maxHr), Math.round((base.maxHr - drop) * 10) / 10))
+        : base.maxHr;
+    return {
+        hrStart: Number.isFinite(c.startHr[target]) ? c.startHr[target] : base.maxHr,
+        hrCurrent,
+        hrvStart: Number.isFinite(c.startHrv) ? c.startHrv : ctx.hrvThreshold,
+        hrvCurrent: tunedHrv(c, ctx.hrvThreshold)
+    };
+}
+
+function logLiveCalibration(event, now = Date.now()) {
+    if (isRemotePage || !sessionLogWanted()) return;
+    const active = state.sessionStatus !== 'IDLE';
+    if (!active && (event.type === 'saved' || event.type === 'discarded')) {
+        // Saving or discarding after the session belongs to the log already in History.
+        updateSavedLiveLog(event);
+        return;
+    }
+    if (!active) return;
+    if (funscriptSessionStart === 0) funscriptSessionStart = now;
+    const v = liveThresholdValues();
+    sessionLog.calibration({
+        hrStart: v.hrStart,
+        hrCurrent: v.hrCurrent,
+        hrvStart: v.hrvStart,
+        hrvCurrent: v.hrvCurrent,
+        ...event,
+        t: Math.max(0, now - funscriptSessionStart)
+    });
+}
+
+function updateSavedLiveLog(event) {
+    if (liveHistoryId === null) return;
+    const history = safeParse('edgeloop_history', []);
+    const entry = history.find((s) => s.id === liveHistoryId);
+    if (!entry || !entry.telemetry) return;
+    const stored = entry.telemetry;
+    const list = Array.isArray(stored.liveCalibration) ? stored.liveCalibration : [];
+    const lastT = list.length ? list[list.length - 1].t : 0;
+    const v = liveThresholdValues();
+    stored.liveCalibration = [...list, {
+        hrStart: v.hrStart, hrCurrent: v.hrCurrent, hrvStart: v.hrvStart, hrvCurrent: v.hrvCurrent,
+        ...event, t: lastT
+    }].slice(-500);
+    saveHistoryTrimmed('edgeloop_history', history);
+}
+
+function toggleLiveCalibration(on) {
+    if (isRemotePage) return;
+    const { ctx } = currentLiveContext();
+    const change = setLiveCalibration(liveCalibration, on, sessionLogOptIn, ctx);
+    if (change.changed) {
+        if (liveCalibration.enabled) {
+            if (change.logging && !sessionLogOptIn) ensureLiveLogging();
+            liveCalibrationMessage = change.loggingWasOn
+                ? 'Live Edge Calibration is on. Session logging was already on.'
+                : 'Live Edge Calibration turned session logging on.';
+            captureSessionLog();
+        } else {
+            // Logging is left on: turning it off would erase a running session's log.
+            liveCalibrationMessage = 'Live Edge Calibration is off. Starting thresholds and the normal Edged button are back.'
+                + (sessionLogOptIn
+                    ? (change.loggingWasOn
+                        ? ' Session logging stays on, as you had it before.'
+                        : ' Session logging stays on so this data is kept; turn it off in History if you want.')
+                    : '');
+        }
+        logLiveCalibration({
+            type: liveCalibration.enabled ? 'enabled' : 'disabled',
+            loggingWasOn: Boolean(liveCalibration.loggingWasOn)
+        });
+    }
+    paintEdgedButton();
+    updateEngine();
+    syncTelemetry();
+    renderLiveCalibration();
+}
+
+function markLiveEdge(source = 'screen') {
+    const now = Date.now();
+    if (state.sessionStatus === 'IDLE') {
+        liveCalibrationMessage = 'Start a session before marking a missed edge.';
+        renderLiveCalibration();
+        return null;
+    }
+    if (state.settleSecondsLeft > 0) {
+        liveCalibrationMessage = 'The session is easing down. Thresholds were not changed.';
+        renderLiveCalibration();
+        return null;
+    }
+    ensureLiveLogging();
+    const snap = refreshHrv(now);
+    const { ctx } = currentLiveContext();
+    const sample = liveSample(now, snap);
+    const intensity = currentIntensity(handySession);
+    const hrThreshold = appliedLiveHr(liveCalibration, ctx.baseHr, ctx.minHr, ctx.target, state.activeMode);
+    const event = markLiveCalibration(liveCalibration, {
+        ...ctx,
+        now,
+        source,
+        sample,
+        hrThreshold,
+        intensity,
+        ease: advancedSettings.liveCalibrationEase,
+        hrvEnabled: advancedSettings.hrvEnabled === true,
+        hrvCombine: resolveHrvCombine(advancedSettings.hrvCombine)
+    });
+    if (Number.isFinite(event.intensity.after) && Number.isFinite(event.intensity.before)
+        && event.intensity.after !== event.intensity.before) {
+        // Session intensity only; the starting intensity is not changed.
+        setSessionIntensity(handySession, event.intensity.after);
+        renderHandySession();
+    }
+    liveCalibrationMessage = describeLiveEvent(event);
+    captureSessionLog(now);
+    logLiveCalibration(event, now);
+    renderLiveCalibration();
+    return event;
+}
+
+function saveLiveCalibrationValues() {
+    if (isRemotePage || !liveCalibrationDirty(liveCalibration)) return false;
+    const { ctx } = currentLiveContext();
+    syncLiveCalibration(liveCalibration, ctx);
+    const previous = {};
+    const fields = {
+        maxHr: ['maxHr', 'wizardSingleMax'],
+        dualMaxHr: ['dualMaxHr', 'wizardDualMax'],
+        hrvThresholdPercent: ['hrvThresholdPercentInput']
+    };
+    const plan = saveLiveCalibration(liveCalibration, {
+        minHr: ctx.minHr,
+        maxHr: ctx.maxHr,
+        dualMaxHr: ctx.dualMaxHr,
+        hrvThreshold: ctx.hrvThreshold
+    }, (values) => {
+        // Write the limits the page currently shows together with the tuned ones.
+        const limits = readHrLimits();
+        const stored = sanitizeSessionLimits({
+            minHr: limits.minHr,
+            maxHr: limits.maxHr,
+            dualMaxHr: limits.dualMaxHr,
+            durationMode: state.durationMode,
+            durationFixedMinutes: document.getElementById('paramFixedInput')?.value,
+            durationMinMinutes: document.getElementById('paramMinInput')?.value,
+            durationMaxMinutes: document.getElementById('paramMaxInput')?.value,
+            endgameType: state.endgameType,
+            ...values
+        });
+        const patch = {
+            minHr: stored.minHr,
+            maxHr: stored.maxHr,
+            dualMaxHr: stored.dualMaxHr,
+            ...(values.hrvThresholdPercent !== undefined ? { hrvThresholdPercent: values.hrvThresholdPercent } : {})
+        };
+        for (const key of Object.keys(patch)) previous[key] = advancedSettings[key];
+        Object.assign(advancedSettings, patch);
+        if (!persistSettings()) {
+            Object.assign(advancedSettings, previous);
+            return false;
+        }
+        for (const [key, ids] of Object.entries(fields)) {
+            if (values[key] === undefined) continue;
+            for (const id of ids) {
+                const el = document.getElementById(id);
+                if (el) el.value = String(values[key]);
+            }
+        }
+        return true;
+    });
+    if (!plan) {
+        liveCalibrationMessage = 'Could not save the tuned thresholds. They are still available for this session.';
+        renderLiveCalibration();
+        return false;
+    }
+    liveCalibrationMessage = 'Saved. These thresholds are the starting values for your next session.';
+    logLiveCalibration({ type: 'saved' });
+    updateEngine();
+    syncTelemetry();
+    renderLiveCalibration();
+    return true;
+}
+
+function discardLiveCalibrationValues() {
+    if (isRemotePage) return;
+    discardLiveCalibration(liveCalibration);
+    liveCalibrationMessage = 'Tuning discarded. Your starting thresholds are unchanged.';
+    logLiveCalibration({ type: 'discarded' });
+    updateEngine();
+    syncTelemetry();
+    renderLiveCalibration();
+}
+
+function endLiveCalibrationSession() {
+    try {
+        if (isRemotePage) return;
+        const c = liveCalibration;
+        if (c.ended) return;
+        if (!c.enabled && !liveCalibrationDirty(c) && c.presses === 0) return;
+        logLiveCalibration({ type: 'ended' });
+        c.ended = true;
+        c.samples = [];
+        liveEndedLog = sessionLogWanted() ? currentLiveExport() : null;
+        liveHistoryId = null;
+        setTimeout(renderLiveCalibration, 0);
+    } catch (e) {
+        console.warn('Live calibration could not record the end of the session', e);
+    }
+}
+
+function currentLiveExport() {
+    return buildSessionExport({
+        appVersion: APP_VERSION,
+        session: { id: Date.now(), date: new Date().toLocaleString(), duration: state.sessionSeconds, edges: state.edges, intensity: currentIntensity(handySession) },
+        settings: advancedSettings,
+        devices: deviceLogSnapshot(),
+        script: scriptLogSnapshot(),
+        trace: sessionLog.snapshot()
+    });
+}
+
+function downloadLiveCalibrationLog() {
+    if (isRemotePage) return;
+    let data = null;
+    if (state.sessionStatus !== 'IDLE' && sessionLogWanted()) data = currentLiveExport();
+    else if (liveHistoryId !== null) {
+        const entry = safeParse('edgeloop_history', []).find((s) => s.id === liveHistoryId);
+        if (entry && entry.telemetry) {
+            const stored = entry.telemetry;
+            data = buildSessionExport({ ...stored, trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration } });
+        }
+    }
+    if (!data) data = liveEndedLog;
+    if (!data) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'edgeloop_live_calibration_' + Date.now() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function renderLiveCalibration() {
+    const panel = document.getElementById('liveCalibrationPanel');
+    if (!panel) return;
+    panel.classList.toggle('hidden', isRemotePage);
+    if (isRemotePage) return;
+    const c = liveCalibration;
+    const dirty = liveCalibrationDirty(c);
+    const show = c.enabled || dirty || (c.ended && (c.presses > 0 || Boolean(liveCalibrationMessage)));
+    const toggle = document.getElementById('liveCalibrationToggle');
+    if (toggle && toggle.checked !== c.enabled) toggle.checked = c.enabled;
+    document.getElementById('liveCalibrationBody')?.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    const v = liveThresholdValues();
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) el.textContent = text;
+    };
+    const n = (x) => Number.isFinite(x) ? String(Math.round(x * 10) / 10) : '--';
+    set('liveCalibrationHrStart', n(v.hrStart) + ' BPM');
+    set('liveCalibrationHrNow', n(v.hrCurrent) + ' BPM');
+    set('liveCalibrationHrvStart', n(v.hrvStart) + '%');
+    set('liveCalibrationHrvNow', n(v.hrvCurrent) + '%');
+    const hrvNote = document.getElementById('liveCalibrationHrvNote');
+    const hrvUsable = Boolean(hrvSnapshotCache && hrvSnapshotCache.usable && clampHrvWeight(advancedSettings.hrvWeight) > 0);
+    if (hrvNote) {
+        const text = advancedSettings.hrvEnabled !== true
+            ? 'HRV detection is off, so only heart rate is tuned.'
+            : hrvUsable ? '' : 'HRV is not available yet, so only heart rate is tuned until it is.';
+        if (hrvNote.textContent !== text) hrvNote.textContent = text;
+    }
+
+    let stateText;
+    if (state.activeMode === 'calibrate') {
+        stateText = 'The one-time Calibration mode is running and keeps its own Edged behavior.';
+    } else if (c.ended) {
+        stateText = dirty
+            ? 'Session ended. Save these tuned thresholds for your next session, or keep your starting thresholds.'
+            : 'Session ended.';
+    } else if (!c.enabled) {
+        stateText = 'Off: the starting thresholds are in use. The values shown can still be saved.';
+    } else {
+        stateText = 'On: the Handy action button and the on-screen Edged button mark a missed edge. The session keeps running.'
+            + (dirty ? ' Tuned thresholds apply only to this session until you save them.' : '');
+    }
+    set('liveCalibrationState', stateText);
+    set('liveCalibrationResult', liveCalibrationMessage);
+    set('liveCalibrationCount', String(c.presses));
+    const save = document.getElementById('liveCalibrationSaveBtn');
+    const discard = document.getElementById('liveCalibrationDiscardBtn');
+    if (save) save.disabled = !dirty;
+    const discardable = dirty || (c.ended && !c.enabled && (c.presses > 0 || Boolean(liveCalibrationMessage)));
+    if (discard) {
+        discard.disabled = !discardable;
+        discard.textContent = dirty ? 'Discard tuning' : 'Dismiss';
+    }
+    const ease = document.getElementById('liveCalibrationEaseInput');
+    if (ease && document.activeElement !== ease) {
+        const value = String(clampLiveEase(advancedSettings.liveCalibrationEase));
+        if (ease.value !== value) ease.value = value;
+    }
+    const download = document.getElementById('liveCalibrationDownloadBtn');
+    if (download) {
+        const hasLog = (state.sessionStatus !== 'IDLE' && sessionLogWanted()) || Boolean(liveEndedLog) || liveHistoryId !== null;
+        download.disabled = !hasLog;
+    }
+}
+
+document.getElementById('liveCalibrationToggle')?.addEventListener('change', (e) => toggleLiveCalibration(e.target.checked));
+document.getElementById('liveCalibrationSaveBtn')?.addEventListener('click', () => saveLiveCalibrationValues());
+document.getElementById('liveCalibrationDiscardBtn')?.addEventListener('click', () => {
+    if (liveCalibrationDirty(liveCalibration)) discardLiveCalibrationValues();
+    else {
+        liveCalibration.ended = false;
+        liveCalibration.presses = 0;
+        liveCalibrationMessage = '';
+        renderLiveCalibration();
+    }
+});
+document.getElementById('liveCalibrationDownloadBtn')?.addEventListener('click', () => downloadLiveCalibrationLog());
+document.getElementById('liveCalibrationEaseInput')?.addEventListener('change', (e) => {
+    if (isRemotePage) return;
+    advancedSettings.liveCalibrationEase = clampLiveEase(e.target.value);
+    e.target.value = String(advancedSettings.liveCalibrationEase);
+    persistSettings();
 });
 
 function clearSettle() {
@@ -2638,6 +3201,11 @@ function showIdleTransport() {
 // more than the history label (one cue, never two back-to-back).
 function stopSession(outcome = "Stopped", voiceText = null) {
     const wasActive = state.sessionStatus !== 'IDLE';
+    if (wasActive) {
+        endLiveCalibrationSession();
+        endHandySession(handySession);
+        setTimeout(renderHandySession, 0);
+    }
     // Status and motors FIRST: nothing below (history, storage, voice) may
     // leave the session running if it throws.
     clearSettle();
@@ -2678,6 +3246,7 @@ resetBtn?.addEventListener('click', () => {
         sendPeerCommand({ type: 'SESSION_RESET' });
         return;
     }
+    endLiveCalibrationSession();
     clearSettle();
     state.sessionStatus = 'IDLE';
     state.resumeStatus = null;
@@ -4218,6 +4787,7 @@ function syncParamsUI() {
     if (decayCount) decayCount.value = advancedSettings.decayEdgeCount || 2;
     if (decayBpm) decayBpm.value = advancedSettings.decayBpm || 2;
     if (decayFloor) decayFloor.value = advancedSettings.decayFloor || 105;
+    loadHrvSettingsUi();
 
     const staleInput = document.getElementById('hrStaleSecondsInput');
     const autoResumeToggle = document.getElementById('hrAutoResumeToggle');
@@ -4661,6 +5231,7 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     advancedSettings.decayFloor = parseInt(document.getElementById('decayFloorInput')?.value, 10) || 105;
     advancedSettings.hrStaleSeconds = clampStaleSeconds(document.getElementById('hrStaleSecondsInput')?.value);
     advancedSettings.hrAutoResume = document.getElementById('hrAutoResumeToggle')?.checked ?? true;
+    saveHrvSettingsUi();
     syncWatchdogSettings();
     const warmupParsed = parseInt(document.getElementById('warmupInput')?.value, 10);
     advancedSettings.warmupMinutes = Number.isFinite(warmupParsed) ? warmupParsed : 5;
@@ -4990,7 +5561,7 @@ document.getElementById('modalBleScanBtn')?.addEventListener('click', async () =
         setBleStatus('Connecting. If the browser asks, pick the sensor that is advertising the Heart Rate service.', 'busy');
         const dev = await connectBleHeartRate({
             onHrMeasurement: (bpm, info) => {
-                recordHrReading(bpm, info ? info.sensorContact : null);
+                recordHrReading(bpm, info ? info.sensorContact : null, Date.now(), info ? info.rrIntervalsMs : null);
             },
             onBatteryLevel: (bat) => {
                 state.bleBattery = bat;
@@ -5012,6 +5583,7 @@ document.getElementById('modalBleScanBtn')?.addEventListener('click', async () =
             onDisconnected: ({ intentional, attempts }) => {
                 const name = state.hrDeviceName || 'Heart-rate monitor';
                 state.bleBattery = null;
+                resetHrvTracker(hrvTracker);
                 setBadgeState('Ble', 'disconnected', intentional ? 'Disconnected' : 'Lost');
                 const gattHint = 'Turn the sensor off and on, or forget it in the computer\'s Bluetooth list and pair it again. A reboot is not required.';
                 setBleStatus(intentional ? 'Disconnected.' : `${name} dropped and did not answer ${attempts} reconnect attempts. ${gattHint}`, intentional ? 'idle' : 'error');
@@ -5146,7 +5718,73 @@ function handyBatteryLabel() {
     return state.handyBattery !== null && state.handyBattery !== undefined ? `🔋 ${state.handyBattery}%` : null;
 }
 
+// A stroke read back from The Handy that differs from what EdgeLoop sent:
+// the wearer changed it with up/down. Move the session range limits by the
+// same amount and return null, so the driver sends EdgeLoop's stroke placed
+// in the new range rather than holding the device's own range.
+function adoptHandyStroke(device, sent) {
+    if (!handyButtonsWatched()) return null;
+    adoptDeviceRange(handySession, device, sent);
+    renderHandySession();
+    if (!isRemotePage) updateEngine();
+    return null;
+}
+
+// Beat sync: the HSP window is the range in force with the end-stop margin.
+// Returns the window the device should hold for the new session range.
+function adoptHandyHspStroke(device, sent) {
+    if (!handyButtonsWatched()) return null;
+    adoptDeviceRange(handySession, device, sent);
+    renderHandySession();
+    const w = handyHspWindow();
+    if (!isRemotePage) updateEngine();
+    return applyEndMargin(normalizeSlideRange(w.envMin, w.envMax, w.envMin, w.envMax), w.endMargin);
+}
+
+// A HAMP speed read back that differs from what EdgeLoop sent: left/right.
+function adoptHandySpeed(device, sent) {
+    if (!handyButtonsWatched()) return;
+    const mapped = intensityForDeviceSpeed({
+        lastSent: sent,
+        device,
+        current: currentIntensity(handySession),
+        slowest: advancedSettings.speedSlowest,
+        fastest: advancedSettings.speedFastest
+    });
+    if (!mapped) return;
+    setSessionIntensity(handySession, mapped.intensity);
+    renderHandySession();
+    if (!isRemotePage) updateEngine();
+}
+
+// Beat sync: left/right changed the playback rate away from 1.
+function adoptHandyRate(rate) {
+    if (!handyButtonsWatched()) return;
+    const mapped = intensityForPlaybackRate({ rate, current: currentIntensity(handySession) });
+    if (!mapped) return;
+    setSessionIntensity(handySession, mapped.intensity);
+    renderHandySession();
+    if (!isRemotePage) updateEngine();
+}
+
+// The action button switched the device to its built-in patterns while
+// EdgeLoop was connected. Treat it as the Edged button, in every mode.
+function onHandyPatternMode() {
+    if (isRemotePage) return;
+    pressEdged('handy');
+}
+
+function handyButtonsWatched() {
+    return state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
+}
+
 setHandyHandlers({
+    onDeviceStroke: (device, sent) => adoptHandyStroke(device, sent),
+    onDeviceSpeed: (device, sent) => adoptHandySpeed(device, sent),
+    deviceButtonsWatched: () => handyButtonsWatched(),
+    onPatternMode: () => onHandyPatternMode(),
+    getAppId: () => resolveApplicationId(safeGet(HANDY_APP_ID_STORAGE_KEY, '') || ''),
+    hspOwns: () => Boolean(handyHsp && handyHsp.owns()),
     isSessionActive: () => state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN',
     onError: (message) => {
         if (!handyConnected) return;
@@ -5774,6 +6412,7 @@ function saveSessionToHistory(outcome) {
             script: scriptLogSnapshot(),
             trace: sessionLog.snapshot()
         });
+        if (liveCalibration.ended) liveHistoryId = sessionId;
     }
     history.unshift(entry);
     while (history.length > 10) history.pop();
@@ -5808,7 +6447,7 @@ window.downloadSessionTelemetry = (sessionId) => {
         settings: stored.settings,
         devices: stored.devices,
         script: stored.script,
-        trace: { series: stored.series, events: stored.events }
+        trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration }
     });
     const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -6730,3 +7369,123 @@ checkReadiness();
 updateEngine();
 redrawChart();
 if (!isRemotePage) maybeShowFirstRunWizard();
+
+// HRV is holding the wearer at the edge: used by the stall guard and by the
+// games' release checks, which otherwise only look at heart rate. False
+// whenever HRV is off or has no usable baseline.
+function hrvGuardHold() {
+    if (!advancedSettings.hrvEnabled) return false;
+    const combine = resolveHrvCombine(advancedSettings.hrvCombine);
+    // "Agree unless one is strong": hold a guard or game only while the
+    // blended rule itself is holding, not merely because the plain HRV
+    // signal is on.
+    if (combine === 'agree') return Boolean(state.hrvAgreeHold);
+    if (!state.hrvHolding) return false;
+    // In "HR and HRV" mode the heart rate still has to be at the mark, so
+    // HRV alone does not hold a guard or a game there.
+    return combine !== 'both';
+}
+
+function loadHrvSettingsUi() {
+    const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+    const toggle = document.getElementById('hrvEnabledToggle');
+    if (toggle) toggle.checked = advancedSettings.hrvEnabled === true;
+    set('hrvWindowSecondsInput', clampHrvWindowSeconds(advancedSettings.hrvWindowSeconds));
+    set('hrvThresholdPercentInput', clampHrvThresholdPercent(advancedSettings.hrvThresholdPercent));
+    set('hrvSustainSecondsInput', clampHrvSustainSeconds(advancedSettings.hrvSustainSeconds));
+    set('hrvBaselineSecondsInput', clampHrvBaselineSeconds(advancedSettings.hrvBaselineSeconds));
+    set('hrvBaselineMsInput', clampHrvBaselineMs(advancedSettings.hrvBaselineMs));
+    set('hrvWeightInput', clampHrvWeight(advancedSettings.hrvWeight));
+    set('hrvCombineSelect', resolveHrvCombine(advancedSettings.hrvCombine));
+    set('hrvDirectionSelect', resolveHrvDirection(advancedSettings.hrvDirection));
+    set('hrvStrongAlonePercentInput', clampHrvStrongAlonePercent(advancedSettings.hrvStrongAlonePercent));
+    set('hrvSlightHrPercentInput', clampHrvSlightHrPercent(advancedSettings.hrvSlightHrPercent));
+    set('hrvSlightHrvPercentInput', clampHrvSlightHrvPercent(advancedSettings.hrvSlightHrvPercent));
+}
+
+function saveHrvSettingsUi() {
+    const val = (id) => document.getElementById(id)?.value;
+    const toggle = document.getElementById('hrvEnabledToggle');
+    if (toggle) advancedSettings.hrvEnabled = toggle.checked === true;
+    advancedSettings.hrvWindowSeconds = clampHrvWindowSeconds(val('hrvWindowSecondsInput'));
+    advancedSettings.hrvThresholdPercent = clampHrvThresholdPercent(val('hrvThresholdPercentInput'));
+    advancedSettings.hrvSustainSeconds = clampHrvSustainSeconds(val('hrvSustainSecondsInput'));
+    advancedSettings.hrvBaselineSeconds = clampHrvBaselineSeconds(val('hrvBaselineSecondsInput'));
+    advancedSettings.hrvBaselineMs = clampHrvBaselineMs(val('hrvBaselineMsInput'));
+    advancedSettings.hrvWeight = clampHrvWeight(val('hrvWeightInput'));
+    advancedSettings.hrvCombine = resolveHrvCombine(val('hrvCombineSelect'));
+    advancedSettings.hrvDirection = resolveHrvDirection(val('hrvDirectionSelect'));
+    advancedSettings.hrvStrongAlonePercent = clampHrvStrongAlonePercent(val('hrvStrongAlonePercentInput'));
+    advancedSettings.hrvSlightHrPercent = clampHrvSlightHrPercent(val('hrvSlightHrPercentInput'));
+    advancedSettings.hrvSlightHrvPercent = clampHrvSlightHrvPercent(val('hrvSlightHrvPercentInput'));
+}
+
+
+// ---- Handy session values: starting vs current, and saving on request ----
+
+// Show the session intensity on the slider without making it the saved
+// starting intensity. Setting .value fires no input event, so the starting
+// value and state.intensityValue stay as they were until a save.
+function paintSessionIntensity(now) {
+    if (!intensitySlider || isRemotePage) return;
+    if (String(intensitySlider.value) !== String(now)) intensitySlider.value = String(now);
+    const pct = Math.round(50 + now);
+    if (intensityValDisplay) {
+        intensityValDisplay.textContent = now === 50 ? "100% (Default Balanced)" : `${pct}% (${now > 50 ? 'Intense' : 'Gentle'})`;
+        intensityValDisplay.className = now > 65 ? 'font-mono font-bold text-rose-400' : (now < 35 ? 'font-mono font-bold text-emerald-400' : 'font-mono font-bold text-amber-400');
+    }
+}
+
+function intensityLabel(v) {
+    return `${Math.round(50 + v)}%`;
+}
+
+function renderHandySession() {
+    const iEl = document.getElementById('handySessionIntensity');
+    const sEl = document.getElementById('handySessionStroke');
+    const btn = document.getElementById('handySessionSaveBtn');
+    const note = document.getElementById('handySessionNote');
+    if (!iEl && !sEl) return;
+    const start = handySession.startIntensity;
+    const now = currentIntensity(handySession);
+    if (iEl) iEl.textContent = `Start ${start} (${intensityLabel(start)}) · Now ${now} (${intensityLabel(now)})`;
+    const st = handySession.startStroke;
+    const cur = currentStroke(handySession);
+    if (sEl) sEl.textContent = `Start ${Math.round(st.min)}-${Math.round(st.max)}% · Now ${Math.round(cur.min)}-${Math.round(cur.max)}%`;
+    paintSessionIntensity(now);
+    const dirty = intensityChanged(handySession) || strokeChanged(handySession);
+    if (btn) btn.disabled = !dirty || isRemotePage;
+    if (note) {
+        note.textContent = dirty
+            ? (handySession.active ? 'Changed with the Handy buttons for this session. Not saved.' : 'Session ended. Save to use these as your starting values, or start again to go back.')
+            : 'Handy up/down and left/right change only this session.';
+    }
+}
+
+// Save the current session values as the new starting values. Only runs when
+// the wearer presses the button. Intensity becomes the slider value. A stroke
+// set with the buttons becomes the saved Handy setup stroke range.
+function saveHandySessionValues() {
+    if (isRemotePage) return false;
+    const vals = savedStartingValues(handySession);
+    const strokeSaved = Boolean(vals.stroke);
+    state.intensityValue = vals.intensity;
+    if (intensitySlider) intensitySlider.value = String(vals.intensity);
+    const pct = Math.round(50 + vals.intensity);
+    if (intensityValDisplay) {
+        intensityValDisplay.textContent = vals.intensity === 50 ? "100% (Default Balanced)" : `${pct}% (${vals.intensity > 50 ? 'Intense' : 'Gentle'})`;
+    }
+    if (strokeSaved) {
+        advancedSettings.handyHwMin = Math.round(vals.stroke.min);
+        advancedSettings.handyHwMax = Math.round(vals.stroke.max);
+        syncHwEnvelopeInputs();
+        persistSettings();
+    }
+    markSaved(handySession, { strokeSaved });
+    renderHandySession();
+    if (!isRemotePage) updateEngine();
+    return true;
+}
+
+document.getElementById('handySessionSaveBtn')?.addEventListener('click', () => saveHandySessionValues());
+renderHandySession();

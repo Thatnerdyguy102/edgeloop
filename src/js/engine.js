@@ -7,6 +7,7 @@
  * and an edge is only released once the pulse has clearly come back down.
  */
 import { normalizeEnvelope } from './hardware/handy-protocol.js';
+import { combineEdge } from './hrv.js';
 import { teaseFrame, warmupShape, placeStroke, orgasmFrame } from './patterns.js';
 import { scriptAllowance, scriptSecondary, sanitizeScriptSettings, MAX_REJOIN_SECONDS } from './player/script-governor.js';
 
@@ -281,7 +282,11 @@ export function calculateEngineOutputs({
     orgasmFromStrokeMin = null,
     orgasmFromStrokeMax = null,
     scriptSettings = null,
-    scriptReleasedAt = null
+    scriptReleasedAt = null,
+    // HRV combination from hrv.js hrvEdgeDecision(), or null. Null (the
+    // default, and whenever HRV is off or has no baseline yet) leaves the
+    // HR-only edge decision exactly as it was.
+    hrvEdge = null
 }) {
     const mode = resolveEngineMode(activeMode);
     const teaseMode = resolveTeaseMode(strokeMode, mode);
@@ -325,7 +330,22 @@ export function calculateEngineOutputs({
     const edgeSource = Number.isFinite(edgeHr) ? edgeHr : hr;
     // Hold to is where the toys ease off. An edge is the pulse reaching the
     // max itself. A lower Hold to must not count one early.
-    const atPullback = edgeSource >= triggerHr;
+    const hrvInPlay = hrvEdge && typeof hrvEdge === 'object' ? hrvEdge : null;
+    let atPullback = edgeSource >= triggerHr;
+    // An edge HRV called has to ease the toys the same way reaching the
+    // pullback mark does, otherwise the flag would count an edge while the
+    // motors carried on. The wearer's own ceiling behaviour (Full Stop or
+    // Crawl) and Force Orgasm still decide what that easing looks like.
+    if (hrvInPlay && !orgasmMode) {
+        if (hrvInPlay.combine === 'both') atPullback = atPullback && hrvInPlay.signal;
+        else if (hrvInPlay.combine === 'hrv') atPullback = Boolean(hrvInPlay.hrvMet) || (nextIsEdged && hrvInPlay.signal);
+        else if (hrvInPlay.combine === 'agree') {
+            // Only the blended hold eases the toys. The plain HRV signal on
+            // its own is not an edge in this mode.
+            if (hrvInPlay.agreeHold) atPullback = true;
+        }
+        else if (hrvInPlay.hrvMet || (nextIsEdged && hrvInPlay.signal)) atPullback = true;
+    }
 
     // Force Orgasm FREEZES the edge flag; it never clears it. The overdrive
     // raises the working ceiling 1 BPM per second, and the pullback mark
@@ -337,13 +357,30 @@ export function calculateEngineOutputs({
     // never left the mark. New edges were already suppressed here; releases
     // are too, so the flag stays whatever the pulse last really said and the
     // first tick after a cancel judges it against the real ceiling again.
-    if (edgeSource >= maxHr) {
-        if (!isEdged && !orgasmMode && sessionStatus !== 'RAMPDOWN') {
-            newEdgeTriggered = true;
-            nextIsEdged = true;
+    if (!hrvInPlay) {
+        if (edgeSource >= maxHr) {
+            if (!isEdged && !orgasmMode && sessionStatus !== 'RAMPDOWN') {
+                newEdgeTriggered = true;
+                nextIsEdged = true;
+            }
+        } else if (!orgasmMode && hasReleasedEdge(edgeSource, maxHr, maxHr)) {
+            nextIsEdged = false;
         }
-    } else if (!orgasmMode && hasReleasedEdge(edgeSource, maxHr, maxHr)) {
-        nextIsEdged = false;
+    } else {
+        // Same freeze rules as above: Force Orgasm and the ramp-down never
+        // count a new edge, and Force Orgasm never releases one.
+        const combined = combineEdge(hrvInPlay, {
+            hrAtCeiling: edgeSource >= maxHr,
+            hrReleased: hasReleasedEdge(edgeSource, maxHr, maxHr)
+        });
+        if (combined.trigger) {
+            if (!isEdged && !orgasmMode && sessionStatus !== 'RAMPDOWN') {
+                newEdgeTriggered = true;
+                nextIsEdged = true;
+            }
+        } else if (!orgasmMode && combined.release) {
+            nextIsEdged = false;
+        }
     }
 
     // Script mode: the primary is how much of the loaded funscript the toy

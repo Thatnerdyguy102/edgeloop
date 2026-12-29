@@ -3,6 +3,8 @@
 // token, a video address, or a script file name cannot ride along, even
 // when a caller hands one in.
 
+import { cleanLiveEvent, MAX_LIVE_EVENTS } from './live-calibration.js';
+
 export const TELEMETRY_VERSION = 3;
 export const SERIES_INTERVAL_MS = 1000;
 export const MAX_SERIES = 4 * 60 * 60;
@@ -127,7 +129,12 @@ function cleanPoint(point) {
         ceiling: Math.round(num(src.ceiling, 0)),
         primaryOn: flag(src.primaryOn),
         intensity: pct(src.intensity),
-        pauseReason: status === 'PAUSED' ? pauseReasonFromSource(src.pauseReason) : ''
+        pauseReason: status === 'PAUSED' ? pauseReasonFromSource(src.pauseReason) : '',
+        ...(src.liveCalibration === true ? {
+            liveCalibration: true,
+            hrvChange: finite(src.hrvChange) ? Math.round(src.hrvChange * 10) / 10 : null,
+            hrvThreshold: finite(src.hrvThreshold) ? Math.round(src.hrvThreshold * 10) / 10 : null
+        } : {})
     };
 }
 
@@ -140,6 +147,7 @@ function signature(point) {
 export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = MAX_SERIES, maxEvents = MAX_EVENTS } = {}) {
     let series = [];
     let events = [];
+    let calibration = [];
     let lastAt = -Infinity;
     let lastSig = null;
     const gap = finite(intervalMs) && intervalMs > 0 ? intervalMs : SERIES_INTERVAL_MS;
@@ -155,6 +163,7 @@ export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = 
         reset() {
             series = [];
             events = [];
+            calibration = [];
             lastAt = -Infinity;
             lastSig = null;
         },
@@ -183,8 +192,13 @@ export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = 
                 lastAt = clean.t;
             }
         },
+        calibration(event) {
+            calibration.push(cleanLiveEvent(event));
+            if (calibration.length > MAX_LIVE_EVENTS) calibration.splice(0, calibration.length - MAX_LIVE_EVENTS);
+        },
         snapshot() {
             return {
+                ...(calibration.length ? { calibration: calibration.map((e) => cleanLiveEvent(e)) } : {}),
                 series: series.map((p) => ({ ...p })),
                 events: events.map((e) => ({ ...e }))
             };
@@ -351,6 +365,7 @@ export function buildSessionExport(input = {}) {
             intensity: clean.intensity
         };
     });
+    const calibration = (Array.isArray(trace.calibration) ? trace.calibration : []).slice(-MAX_LIVE_EVENTS).map(cleanLiveEvent);
     return {
         telemetryVersion: TELEMETRY_VERSION,
         appVersion: shortText(input.appVersion, 16),
@@ -361,6 +376,7 @@ export function buildSessionExport(input = {}) {
         devices: deviceSnapshot(input.devices),
         script: cleanScript(input.script),
         series,
-        events
+        events,
+        ...(calibration.length ? { liveCalibration: calibration } : {})
     };
 }

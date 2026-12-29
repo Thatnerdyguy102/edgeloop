@@ -6,7 +6,7 @@
 // offline once it has been visited. Bump CACHE_VERSION when the precache list
 // changes; old caches are removed on activate.
 
-const CACHE_VERSION = 'edgeloop-v14';
+const CACHE_VERSION = 'edgeloop-v18';
 const PRECACHE = [
     './',
     './index.html',
@@ -41,6 +41,9 @@ const PRECACHE = [
     './src/js/nnn.js',
     './src/js/session-rules.js',
     './src/js/hr-watchdog.js',
+    './src/js/hrv.js',
+    './src/js/handy-session.js',
+    './src/js/live-calibration.js',
     './src/js/funscript.js',
     './src/js/session-telemetry.js',
     './src/js/storage.js',

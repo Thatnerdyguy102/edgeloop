@@ -263,6 +263,25 @@ export const advancedSettings = {
     micEnabled: false,
     micSensitivityThreshold: 40,
     micBoostMaxBpm: 8,
+    // HRV (RMSSD from RR intervals). Off by default: with hrvEnabled false
+    // edge detection is the original heart-rate-only logic.
+    hrvEnabled: false,
+    hrvWindowSeconds: 30,
+    hrvThresholdPercent: 30,
+    hrvSustainSeconds: 5,
+    hrvBaselineSeconds: 60,
+    // 0 = learn the baseline automatically at the start of each session.
+    hrvBaselineMs: 0,
+    hrvWeight: 100,
+    // 'agree' = Agree unless one is strong (default when HRV is on).
+    hrvCombine: 'agree',
+    hrvDirection: 'drop',
+    hrvStrongAlonePercent: 150,
+    hrvSlightHrPercent: 20,
+    hrvSlightHrvPercent: 40,
+    // Intensity slider points removed when a live calibration press finds no
+    // visible edge. 0 turns the ease off.
+    liveCalibrationEase: 5,
     learningProfile: {
         breakthroughEvents: 0,
         suggestedMaxHrOffset: 0,

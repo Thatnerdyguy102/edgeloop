@@ -827,6 +827,8 @@ export function createHandyHsp({
         const { verdict, rtd } = await request('/hsp/state');
         if (!verdict.ok || !verdict.state || !play) return;
         noteState(verdict.state);
+        await checkPlaybackRate(verdict.state);
+        if (!play) return;
         const t = scriptNow();
         const device = Number(verdict.state.current_time);
         if (t === null || !finite(device) || verdict.state.play_state !== HSP_PLAY_STATE.PLAYING) return;
@@ -1298,7 +1300,10 @@ export function createHandyHsp({
             if (sse !== state || !session || state.open) return;
             const { verdict } = await request('/hsp/state');
             if (sse !== state || !session || state.open) return;
-            if (verdict.ok && verdict.state) noteState(verdict.state);
+            if (verdict.ok && verdict.state) {
+                noteState(verdict.state);
+                checkPlaybackRate(verdict.state).catch(() => {});
+            }
             state.pollTimer = setTimer(loop, T.ssePollMs);
         };
         state.pollTimer = setTimer(loop, T.ssePollMs);
@@ -1335,6 +1340,9 @@ export function createHandyHsp({
                 call('onPause', msg.type === 'slider_blocked' ? describeDeviceStop(what.reason) : what.reason, msg.type);
                 stop({ reason: msg.type });
                 break;
+            case 'pattern':
+                call('onPatternMode');
+                break;
             case 'stroke':
                 checkStroke();
                 break;
@@ -1342,6 +1350,7 @@ export function createHandyHsp({
                 if (play) onStarving();
                 break;
             case 'log':
+                if (msg.type === 'hsp_state_changed') checkPlaybackRate(msg.data).catch(() => {});
                 call('onLog', msg.type, msg.data);
                 break;
             default:
@@ -1349,15 +1358,52 @@ export function createHandyHsp({
         }
     }
 
-    // The stroke changed on the device (its buttons): a range the wearer
-    // narrowed is kept; one wider than the envelope gets ours again.
+    // The stroke changed on the device (its buttons). A range the wearer
+    // narrowed is kept. A range wider than ours is kept too when app.js
+    // adopts it as a session stroke inside the travel limits (it returns the
+    // range to keep, clamped to those limits); otherwise ours is sent again.
     async function checkStroke() {
         if (!session) return;
+        const s = session;
         const { verdict } = await request('/slider/stroke');
-        if (!verdict.ok || !session) return;
-        if (compareStroke(verdict.result, session.window) === 'wider') {
-            await request('/slider/stroke', { method: 'PUT', body: strokeBody(session.window), kind: 'urgent' });
+        if (!verdict.ok || session !== s) return;
+        const cmp = compareStroke(verdict.result, s.window);
+        if (cmp === 'same' || cmp === 'unknown') return;
+        const r = verdict.result;
+        const dev = { min: Number(r.min) * 100, max: Number(r.max) * 100 };
+        let keep = null;
+        if (typeof handlers.onDeviceStroke === 'function') {
+            try { keep = handlers.onDeviceStroke(dev, { min: s.window.min, max: s.window.max }, cmp); } catch (e) { keep = null; }
         }
+        if (keep && Number.isFinite(keep.min) && Number.isFinite(keep.max) && keep.max > keep.min) {
+            const same = Math.abs(keep.min - dev.min) <= 0.5 && Math.abs(keep.max - dev.max) <= 0.5;
+            s.window = { min: keep.min, max: keep.max };
+            s.deviceWindow = same ? { min: dev.min, max: dev.max } : s.deviceWindow;
+            s.refusedWindow = null;
+            if (!same) {
+                await request('/slider/stroke', { method: 'PUT', body: strokeBody(s.window), kind: 'urgent' });
+                if (session === s) s.deviceWindow = { ...s.window };
+            }
+            if (play) reanchor();
+            return;
+        }
+        if (cmp === 'wider') {
+            await request('/slider/stroke', { method: 'PUT', body: strokeBody(s.window), kind: 'urgent' });
+        }
+    }
+
+    // Left/right in HSP change the playback rate, which would pull the
+    // strokes out of step with the script. When app.js watches the buttons,
+    // a rate away from 1 is handed over (as a session intensity change) and
+    // the rate is put back to 1 so sync holds.
+    async function checkPlaybackRate(state) {
+        if (!session || typeof handlers.onDeviceRate !== 'function') return;
+        const rate = state ? Number(state.playback_rate) : NaN;
+        if (!Number.isFinite(rate) || Math.abs(rate - 1) < 0.001) return;
+        const s = session;
+        try { handlers.onDeviceRate(rate); } catch (e) {}
+        await request('/hsp/playbackrate', { method: 'PUT', body: { playback_rate: 1 }, kind: 'urgent' });
+        if (session === s && play) reanchor();
     }
 
     function startResyncTimer() {

@@ -181,7 +181,7 @@ function createFakeFeed(sched) {
     return f;
 }
 
-function setup(over = {}, { beatSync = true, timings = {} } = {}) {
+function setup(over = {}, { beatSync = true, timings = {}, extraHandlers = {} } = {}) {
     FakeEventSource.instances = [];
     const sched = createScheduler();
     const api = createFakeApi(sched, over);
@@ -203,7 +203,8 @@ function setup(over = {}, { beatSync = true, timings = {} } = {}) {
             onStopUnconfirmed: (message, key, info) => events.unconfirmed.push({ message, key, info }),
             onStopConfirmed: (key) => events.confirmed.push(key),
             onNotice: (m) => events.notices.push(m),
-            onLog: (type) => events.logs.push(type)
+            onLog: (type) => events.logs.push(type),
+            ...extraHandlers
         },
         timings
     });
@@ -979,5 +980,48 @@ describe('events and the link', () => {
         await sched.advance(60000);
         assert.ok(hsp.status().budgetUsed <= 150, `${hsp.status().budgetUsed} requests`);
         assert.ok(hsp.status().budgetUsed >= 30, `${hsp.status().budgetUsed} requests`);
+    });
+});
+
+describe('Handy buttons in beat sync', () => {
+    it('keeps a widened stroke the wearer set when app.js adopts it inside the travel limits', async () => {
+        const seen = [];
+        const wide = await playing({ 'GET /slider/stroke': () => ({ status: 200, body: { result: { min: 0.1, max: 0.9 } } }) }, {
+            extraHandlers: { onDeviceStroke: (dev, sent, cmp) => { seen.push({ dev, sent, cmp }); return { min: 10, max: 90 }; } }
+        });
+        // First narrow it, as the wearer might, then widen it again.
+        await wide.hsp.setWindow({ envMin: 30, envMax: 60, endMargin: 0 });
+        const n = wide.api.of('PUT /slider/stroke').length;
+        wide.sse().emit('stroke_changed', { connection_key: KEY, data: { min: 0.1, max: 0.9 } });
+        await wide.sched.advance(0);
+        assert.equal(seen.length, 1);
+        assert.equal(seen[0].cmp, 'wider');
+        assert.equal(wide.api.of('PUT /slider/stroke').length, n, 'the widened range is kept, not replaced');
+        // A later window refresh with the adopted range does not undo it.
+        await wide.hsp.setWindow({ envMin: 10, envMax: 90, endMargin: 0 });
+        await wide.sched.advance(0);
+        assert.equal(wide.api.of('PUT /slider/stroke').length, n);
+    });
+
+    it('puts a widened stroke back when app.js does not adopt it', async () => {
+        const wide = await playing({ 'GET /slider/stroke': () => ({ status: 200, body: { result: { min: 0, max: 1 } } }) }, {
+            extraHandlers: { onDeviceStroke: () => null }
+        });
+        const n = wide.api.of('PUT /slider/stroke').length;
+        wide.sse().emit('stroke_changed', { connection_key: KEY, data: { min: 0, max: 1 } });
+        await wide.sched.advance(0);
+        assert.equal(wide.api.of('PUT /slider/stroke').length, n + 1);
+    });
+
+    it('hands a playback rate changed by left/right to app.js and puts the rate back to 1', async () => {
+        const rates = [];
+        const h = await playing({}, { extraHandlers: { onDeviceRate: (r) => rates.push(r) } });
+        h.sse().emit('hsp_state_changed', { connection_key: KEY, data: { play_state: 1, playback_rate: 1.25 } });
+        await h.sched.advance(0);
+        assert.deepEqual(rates, [1.25]);
+        const puts = h.api.of('PUT /hsp/playbackrate');
+        assert.equal(puts.length, 1);
+        assert.deepEqual(puts[0].body, { playback_rate: 1 });
+        assert.equal(h.events.pauses.length, 0);
     });
 });

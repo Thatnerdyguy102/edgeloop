@@ -20,6 +20,19 @@
 // after this pass; this file is per-field only.
 
 import { SETTING_DEFAULTS } from './state.js';
+import {
+    clampHrvWindowSeconds,
+    clampHrvThresholdPercent,
+    clampHrvSustainSeconds,
+    clampHrvBaselineSeconds,
+    clampHrvBaselineMs,
+    clampHrvWeight,
+    resolveHrvCombine,
+    resolveHrvDirection,
+    clampHrvStrongAlonePercent,
+    clampHrvSlightHrPercent,
+    clampHrvSlightHrvPercent
+} from './hrv.js';
 import { clampStallGuardSeconds, clampStallPauseSeconds, clampTrainHoldSeconds, clampTrainEdges, clampOrgasmSettleSeconds, MAX_SESSION_MINUTES } from './session-rules.js';
 import { clampEdgeHoldPercent, clampCrawlPercent } from './engine.js';
 import {
@@ -230,7 +243,21 @@ export const SETTING_SANITIZERS = {
     micSensitivityThreshold: (value) => clampMicGate(value),
     micBoostMaxBpm: (value) => clampMicBoostBpm(value),
 
-    learningProfile: sanitizeLearningProfile
+    learningProfile: sanitizeLearningProfile,
+
+    liveCalibrationEase: wholeNumber('liveCalibrationEase', 0, 20),
+    hrvEnabled: boolean('hrvEnabled'),
+    hrvWindowSeconds: (value) => clampHrvWindowSeconds(value),
+    hrvThresholdPercent: (value) => clampHrvThresholdPercent(value),
+    hrvSustainSeconds: (value) => clampHrvSustainSeconds(value),
+    hrvBaselineSeconds: (value) => clampHrvBaselineSeconds(value),
+    hrvBaselineMs: (value) => clampHrvBaselineMs(value),
+    hrvWeight: (value) => clampHrvWeight(value),
+    hrvCombine: (value) => resolveHrvCombine(value),
+    hrvDirection: (value) => resolveHrvDirection(value),
+    hrvStrongAlonePercent: (value) => clampHrvStrongAlonePercent(value),
+    hrvSlightHrPercent: (value) => clampHrvSlightHrPercent(value),
+    hrvSlightHrvPercent: (value) => clampHrvSlightHrvPercent(value)
 };
 
 // Run every sanitizer over a settings object, in place. Returns the names
