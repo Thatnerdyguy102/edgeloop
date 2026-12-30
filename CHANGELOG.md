@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.10
+
+- **Handy left and right speed buttons change session intensity.** EdgeLoop reads the speed before the pattern writes its own speed over it, and it adopts the button change on the first read instead of waiting for a second one.
+
 ## 1.1.4.33-fork.9
 
 - **Stimulation intensity sits with the stroker readout.** The slider, session intensity, and slowest/fastest limits are in the primary channel card. The longer explanations are tooltips, so the block is shorter.

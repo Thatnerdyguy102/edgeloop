@@ -738,9 +738,9 @@ async function startHamp(velocity, rangeConfirmed = Promise.resolve(true)) {
     }
 }
 
-function sendVelocity(velocity) {
-    const v = clampVelocity(velocity);
-    if (v === handyLastVelocitySent) return;
+let velocityCheckInFlight = false;
+
+function putVelocity(v) {
     handyLastVelocitySent = v;
     lastVelocitySendAt = Date.now();
     velocitySeq += 1;
@@ -750,6 +750,54 @@ function sendVelocity(velocity) {
         // leave the device stuck at the previous speed.
         handyLastVelocitySent = -1;
     });
+}
+
+function buttonSpeedFromRead(v, sentBefore) {
+    if (v === null || !(v > 0) || !(sentBefore > 0)) return null;
+    const rounded = Math.round(v);
+    if (Math.abs(rounded - sentBefore) <= READ_TOLERANCE) return null;
+    if (matchesRecentVelocity(rounded)) return null;
+    return rounded;
+}
+
+function reportButtonSpeed(rounded, sentBefore) {
+    pendingSpeedRead = null;
+    handyLastVelocitySent = rounded;
+    remember(velocityHistory, { v: rounded });
+    logHandy({ kind: 'speed-readback', device: rounded, sent: sentBefore });
+    if (typeof handlers.onDeviceSpeed === 'function') {
+        try { handlers.onDeviceSpeed(rounded, sentBefore); } catch (e) {}
+    }
+    buttonChangeAdoptedAt = Date.now();
+}
+
+function sendVelocity(velocity) {
+    const v = clampVelocity(velocity);
+    if (v === handyLastVelocitySent) return;
+    if (velocityCheckInFlight) return;
+    // The pattern changes speed often, and that write replaces a speed the
+    // left/right buttons just set. Read the device before overwriting it.
+    if (buttonsWatched() && handyLastVelocitySent > 0 && handyIsHampRunning) {
+        const key = handyKey;
+        const sentBefore = handyLastVelocitySent;
+        const seq = velocitySeq;
+        velocityCheckInFlight = true;
+        handyRequest('/hamp/velocity', { key, countFailure: false }).then((body) => {
+            velocityCheckInFlight = false;
+            if (!handyConnected || handyKey !== key || seq !== velocitySeq) return;
+            const button = buttonSpeedFromRead(parseVelocityRead(body), sentBefore);
+            if (button !== null) {
+                reportButtonSpeed(button, sentBefore);
+                return;
+            }
+            putVelocity(v);
+        }).catch(() => {
+            velocityCheckInFlight = false;
+            if (handyConnected && handyKey === key) putVelocity(v);
+        });
+        return;
+    }
+    putVelocity(v);
 }
 
 
@@ -1050,7 +1098,7 @@ export async function readDeviceButtons() {
             }
         }
         const now2 = Date.now();
-        if (handyLastVelocitySent > 0 && now2 - lastVelocitySendAt > READ_SETTLE_MS) {
+        if (handyLastVelocitySent > 0 && !velocityCheckInFlight) {
             const seq = velocitySeq;
             const sentBefore = handyLastVelocitySent;
             let body = null;
@@ -1058,24 +1106,13 @@ export async function readDeviceButtons() {
             const v = parseVelocityRead(body);
             const stable = seq === velocitySeq;
             // A speed of 0 is a stopped device, not a speed button.
-            if (v !== null && v > 0 && handyConnected && handyKey === key && handyIsHampRunning && stable
-                && Math.abs(v - sentBefore) > READ_TOLERANCE && !matchesRecentVelocity(v)) {
-                const rounded = Math.round(v);
-                const confirmed = pendingSpeedRead !== null && Math.abs(pendingSpeedRead - rounded) <= READ_TOLERANCE;
-                if (!confirmed) {
-                    pendingSpeedRead = rounded;
-                    logHandy({ kind: 'speed-readback', device: rounded, sent: sentBefore, reason: 'waiting for a second read' });
-                } else {
-                    pendingSpeedRead = null;
-                    handyLastVelocitySent = rounded;
-                    remember(velocityHistory, { v: rounded });
-                    logHandy({ kind: 'speed-readback', device: rounded, sent: sentBefore });
-                    if (typeof handlers.onDeviceSpeed === 'function') {
-                        try { handlers.onDeviceSpeed(rounded, sentBefore); } catch (e) {}
-                    }
-                    adopted = true;
-                    buttonChangeAdoptedAt = Date.now();
-                }
+            // Adopt the first read that is not one of the speeds EdgeLoop
+            // recently sent. Waiting for a second read lost the change,
+            // because the next pattern speed overwrote it first.
+            const button = stable ? buttonSpeedFromRead(v, sentBefore) : null;
+            if (button !== null && handyConnected && handyKey === key && handyIsHampRunning) {
+                reportButtonSpeed(button, sentBefore);
+                adopted = true;
             } else if (v !== null && stable && Math.abs(v - sentBefore) <= READ_TOLERANCE) {
                 pendingSpeedRead = null;
             }

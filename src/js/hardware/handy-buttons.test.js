@@ -204,8 +204,6 @@ describe('Handy button read-back (HAMP)', () => {
         device.velocity = 65;
         await tick(550);
         await readDeviceButtons();
-        assert.deepEqual(speedReports, []);
-        await readDeviceButtons();
         assert.deepEqual(speedReports, [{ v: 65, sent: 50 }]);
         dispatchHandy(65, 5, 95);
         await tick(10);
