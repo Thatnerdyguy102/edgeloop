@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.12
+
+- **Handy battery percentage can show.** The battery event arrives as a named event, and the charge level sits one level deeper in that message than EdgeLoop was reading. The level is now read from there.
+
 ## 1.1.4.33-fork.11
 
 - **A resting rate that stays too high can come down.** After about a minute continuously under the resting heart rate, live calibration lowers the session resting rate to the typical heart rate from that stretch. With live calibration off, EdgeLoop offers that lower resting rate and changes it only if you accept.

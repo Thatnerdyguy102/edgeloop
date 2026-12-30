@@ -1464,6 +1464,11 @@ function stopHandyBatteryWatch() {
 
 function batteryPercentFromEvent(data) {
     if (!data || typeof data !== 'object') return null;
+    // Named SSE events keep the device payload one level down:
+    // { connection_key, data: { level } }.
+    if (data.level == null && data.battery == null && data.batteryLevel == null && data.data && typeof data.data === 'object') {
+        data = data.data;
+    }
     const raw = data.level ?? data.battery ?? data.batteryLevel ?? null;
     if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
     const n = Number(raw);
