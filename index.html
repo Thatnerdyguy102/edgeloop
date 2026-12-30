@@ -1151,6 +1151,14 @@
                 <div class="hr-tile-control">
                   <input id="minHr" type="number" value="70" min="30" max="250" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none focus:border-slate-400" title="Heart rate at rest. The tease runs from here up to the climax number. Default 70.">
                 </div>
+                <span id="sessionRestingText" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
+                <div id="restingOffer" class="hidden flex flex-col items-center gap-1">
+                  <span id="restingOfferText" class="text-[9px] text-amber-200 leading-tight text-center"></span>
+                  <span class="flex gap-1">
+                    <button id="restingOfferAccept" type="button" class="px-1.5 py-0.5 rounded bg-teal-800 text-teal-50 text-[9px] font-bold cursor-pointer">Lower</button>
+                    <button id="restingOfferDismiss" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[9px] font-bold cursor-pointer">Keep</button>
+                  </span>
+                </div>
               </div>
               <div class="hr-tile">
                 <span class="hr-tile-label">Single max</span>
@@ -1254,6 +1262,14 @@
                 <span class="text-right">
                   <span class="block text-[9px] text-slate-500 uppercase font-semibold">Pauses</span>
                   <span id="pauseCount" class="block text-lg font-black text-sky-400 font-mono leading-none">0</span>
+                </span>
+                <span class="text-right">
+                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Climaxes</span>
+                  <span id="climaxCount" class="block text-lg font-black text-rose-300 font-mono leading-none">0</span>
+                </span>
+                <span class="text-right">
+                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Came Early</span>
+                  <span id="cameEarlyCount" class="block text-lg font-black text-amber-300 font-mono leading-none">0</span>
                 </span>
               </span>
               <span id="hrWarningTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800 text-rose-300 ml-1">BLE REQUIRED</span>
@@ -1390,7 +1406,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.10</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.11</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

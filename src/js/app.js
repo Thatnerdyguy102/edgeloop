@@ -1201,12 +1201,114 @@ function baseWorkingCeiling(minHr, typedMaxHr) {
 }
 
 // Engine Calculation Loop
+
+let restingBelowSince = 0;
+let restingBelowSamples = [];
+let restingOfferValue = null;
+let restingOfferDeclined = false;
+
+function resetRestingWatch() {
+    restingBelowSince = 0;
+    restingBelowSamples = [];
+    restingOfferValue = null;
+    restingOfferDeclined = false;
+    document.getElementById('restingOffer')?.classList.add('hidden');
+    const sessionText = document.getElementById('sessionRestingText');
+    if (sessionText) {
+        sessionText.textContent = '';
+        sessionText.classList.add('hidden');
+    }
+}
+
+function medianHr(values) {
+    const sorted = values.filter((v) => Number.isFinite(v)).slice().sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function paintSessionResting() {
+    const el = document.getElementById('sessionRestingText');
+    if (!el) return;
+    if (Number.isFinite(state.sessionRestingHr)) {
+        el.textContent = `Session ${Math.round(state.sessionRestingHr)}`;
+        el.classList.remove('hidden');
+    } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+    }
+}
+
+function noteRestingWatch() {
+    if (isRemotePage) return;
+    const typed = readHrLimits().minHr;
+    const resting = Number.isFinite(state.sessionRestingHr) && state.sessionRestingHr < typed ? state.sessionRestingHr : typed;
+    const hr = state.hrCurrent;
+    const running = state.sessionStatus === 'RUNNING';
+    const valid = Number.isFinite(hr) && hr >= 35 && pulseIsLive();
+    if (!running || !valid || !(hr < resting)) {
+        restingBelowSince = 0;
+        restingBelowSamples = [];
+        if (valid && hr >= resting) {
+            restingOfferDeclined = false;
+            restingOfferValue = null;
+            document.getElementById('restingOffer')?.classList.add('hidden');
+        }
+        return;
+    }
+    const now = Date.now();
+    if (!restingBelowSince) restingBelowSince = now;
+    restingBelowSamples.push(hr);
+    if (now - restingBelowSince < 60000) return;
+    const proposed = medianHr(restingBelowSamples);
+    if (!Number.isFinite(proposed)) return;
+    const next = Math.max(35, Math.round(proposed));
+    if (!(next < resting - 0.5)) return;
+    if (liveCalibrationActive(liveCalibration, state.activeMode)) {
+        state.sessionRestingHr = next;
+        paintSessionResting();
+        restingBelowSince = 0;
+        restingBelowSamples = [];
+        document.getElementById('restingOffer')?.classList.add('hidden');
+        updateEngine();
+        return;
+    }
+    if (restingOfferDeclined) return;
+    restingOfferValue = next;
+    const offer = document.getElementById('restingOffer');
+    const text = document.getElementById('restingOfferText');
+    if (text) text.textContent = `Lower resting to ${next}?`;
+    offer?.classList.remove('hidden');
+}
+
+document.getElementById('restingOfferAccept')?.addEventListener('click', () => {
+    if (!Number.isFinite(restingOfferValue)) return;
+    const input = document.getElementById('minHr');
+    if (input) {
+        input.value = String(restingOfferValue);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    state.sessionRestingHr = null;
+    resetRestingWatch();
+    updateEngine();
+});
+document.getElementById('restingOfferDismiss')?.addEventListener('click', () => {
+    restingOfferDeclined = true;
+    restingOfferValue = null;
+    document.getElementById('restingOffer')?.classList.add('hidden');
+});
+document.getElementById('minHr')?.addEventListener('change', () => {
+    state.sessionRestingHr = null;
+    paintSessionResting();
+});
+
 function updateEngine() {
     if (isRemotePage) return;
     renderSecondaryVisibility();
 
     const limits = readHrLimits();
-    const min = limits.minHr;
+    let min = limits.minHr;
+    if (Number.isFinite(state.sessionRestingHr) && state.sessionRestingHr < min) min = state.sessionRestingHr;
     const typedMax = limits.maxHr;
     let hr = state.hrCurrent;
     if (!Number.isFinite(hr) || hr < 35) hr = min;
@@ -1866,6 +1968,10 @@ function resetSessionCounters() {
     state.edges = 0;
     showEdgeSource('');
     state.pauses = 0;
+    state.climaxes = 0;
+    state.cameEarlyCount = 0;
+    state.sessionRestingHr = null;
+    resetRestingWatch();
     state.peakHr = Number.isFinite(state.hrCurrent) ? state.hrCurrent : 70;
     state.isEdged = false;
     state.orgasmBoost = 0;
@@ -1891,6 +1997,10 @@ function resetSessionCounters() {
     const pBar = document.getElementById('prostateBar');
     if (edgeEl) edgeEl.textContent = "0";
     if (pauseEl) pauseEl.textContent = "0";
+    const climaxResetEl = document.getElementById('climaxCount');
+    if (climaxResetEl) climaxResetEl.textContent = "0";
+    const earlyResetEl = document.getElementById('cameEarlyCount');
+    if (earlyResetEl) earlyResetEl.textContent = "0";
     if (sVal) sVal.textContent = "0%";
     if (sBar) sBar.style.width = "0%";
     if (pVal) pVal.textContent = "0%";
@@ -2178,7 +2288,9 @@ function handyLogSample() {
         sessionIntensity: currentIntensity(handySession),
         sessionRange: currentStroke(handySession),
         strokeSent: handySession.lastHandyStroke,
-        pauses: state.pauses || 0
+        pauses: state.pauses || 0,
+        climaxes: state.climaxes || 0,
+        cameEarlyCount: state.cameEarlyCount || 0
     };
 }
 
@@ -2572,6 +2684,7 @@ setInterval(() => {
     pruneStalePeers(Date.now());
     syncTelemetry();
     updateEngine();
+    noteRestingWatch();
     redrawChart();
 }, 1000);
 
@@ -2983,7 +3096,21 @@ function markLiveEdge(source = 'screen') {
 }
 
 function saveLiveCalibrationValues() {
-    if (isRemotePage || !liveCalibrationDirty(liveCalibration)) return false;
+    if (isRemotePage) return false;
+    if (!liveCalibrationDirty(liveCalibration)) {
+        if (!Number.isFinite(state.sessionRestingHr)) return false;
+        const input = document.getElementById('minHr');
+        if (input) {
+            input.value = String(Math.round(state.sessionRestingHr));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        state.sessionRestingHr = null;
+        paintSessionResting();
+        liveCalibrationMessage = 'Saved. This resting rate is the starting value for your next session.';
+        renderLiveCalibration();
+        updateEngine();
+        return true;
+    }
     const { ctx } = currentLiveContext();
     syncLiveCalibration(liveCalibration, ctx);
     const previous = {};
@@ -3000,8 +3127,11 @@ function saveLiveCalibrationValues() {
     }, (values) => {
         // Write the limits the page currently shows together with the tuned ones.
         const limits = readHrLimits();
+        const savedMin = Number.isFinite(state.sessionRestingHr) && state.sessionRestingHr < limits.minHr
+            ? Math.round(state.sessionRestingHr)
+            : limits.minHr;
         const stored = sanitizeSessionLimits({
-            minHr: limits.minHr,
+            minHr: savedMin,
             maxHr: limits.maxHr,
             dualMaxHr: limits.dualMaxHr,
             durationMode: state.durationMode,
@@ -3036,6 +3166,12 @@ function saveLiveCalibrationValues() {
         liveCalibrationMessage = 'Could not save the tuned thresholds. They are still available for this session.';
         renderLiveCalibration();
         return false;
+    }
+    if (Number.isFinite(state.sessionRestingHr)) {
+        const input = document.getElementById('minHr');
+        if (input) input.value = String(Math.round(state.sessionRestingHr));
+        state.sessionRestingHr = null;
+        paintSessionResting();
     }
     liveCalibrationMessage = 'Saved. These thresholds are the starting values for your next session.';
     logLiveCalibration({ type: 'saved' });
@@ -3159,7 +3295,7 @@ function renderLiveCalibration() {
     paintLiveSessionValues();
     const save = document.getElementById('liveCalibrationSaveBtn');
     const discard = document.getElementById('liveCalibrationDiscardBtn');
-    if (save) save.disabled = !dirty;
+    if (save) save.disabled = !dirty && !Number.isFinite(state.sessionRestingHr);
     const discardable = dirty || (c.ended && !c.enabled && (c.presses > 0 || Boolean(liveCalibrationMessage)));
     if (discard) {
         discard.disabled = !discardable;
@@ -3688,6 +3824,9 @@ cameEarlyBtn?.addEventListener('click', () => {
         }
         persistSettings();
         renderLearningStatus();
+        state.cameEarlyCount = (state.cameEarlyCount || 0) + 1;
+        const earlyEl = document.getElementById('cameEarlyCount');
+        if (earlyEl) earlyEl.textContent = String(state.cameEarlyCount);
         beginSettle({ endsSession: true, outcome: 'Premature Release', voiceText: 'cameEarly' });
     }
 });
@@ -3707,6 +3846,11 @@ document.getElementById('wipeLearningBtn')?.addEventListener('click', () => {
 function setOrgasmMode(on, { voice = false, settle = false } = {}) {
     const next = Boolean(on);
     const changed = next !== Boolean(state.orgasmMode);
+    if (changed && next && !isRemotePage) {
+        state.climaxes = (state.climaxes || 0) + 1;
+        const climaxEl = document.getElementById('climaxCount');
+        if (climaxEl) climaxEl.textContent = String(state.climaxes);
+    }
     if (changed && next) {
         state.orgasmFromPrimary = state.strokerSpeed || 0;
         state.orgasmFromSecondary = state.prostateSpeed || 0;
@@ -6564,6 +6708,8 @@ function saveSessionToHistory(outcome) {
         duration: state.sessionSeconds,
         edges: state.edges,
         pauses: state.pauses,
+        climaxes: state.climaxes || 0,
+        cameEarlyCount: state.cameEarlyCount || 0,
         peakHr: state.peakHr,
         outcome,
         // Raw 4 Hz timeline; both funscripts are built from it on download.
@@ -6578,6 +6724,8 @@ function saveSessionToHistory(outcome) {
                 duration: state.sessionSeconds,
                 edges: state.edges,
                 pauses: state.pauses,
+        climaxes: state.climaxes || 0,
+        cameEarlyCount: state.cameEarlyCount || 0,
                 peakHr: state.peakHr,
                 outcome,
                 intensity: state.intensityValue,
@@ -6915,6 +7063,8 @@ function applyRemoteTelemetry(data) {
     if (data.sessionStatus !== undefined) state.sessionStatus = data.sessionStatus;
     if (data.edges !== undefined) state.edges = data.edges;
     if (data.pauses !== undefined) state.pauses = data.pauses;
+    if (data.climaxes !== undefined) state.climaxes = data.climaxes;
+    if (data.cameEarlyCount !== undefined) state.cameEarlyCount = data.cameEarlyCount;
     if (data.strokerSpeed !== undefined) state.strokerSpeed = data.strokerSpeed;
     if (data.prostateSpeed !== undefined) state.prostateSpeed = data.prostateSpeed;
     if (data.history !== undefined) state.history = data.history;
@@ -6974,6 +7124,10 @@ function applyRemoteTelemetry(data) {
     const pauseEl = document.getElementById('pauseCount');
     if (edgeEl) edgeEl.textContent = state.edges;
     if (pauseEl) pauseEl.textContent = state.pauses;
+    const climaxSyncEl = document.getElementById('climaxCount');
+    if (climaxSyncEl) climaxSyncEl.textContent = String(state.climaxes || 0);
+    const earlySyncEl = document.getElementById('cameEarlyCount');
+    if (earlySyncEl) earlySyncEl.textContent = String(state.cameEarlyCount || 0);
     updateTimerDisplay();
     redrawChart();
     lockRemoteControls();
@@ -7001,6 +7155,8 @@ function syncTelemetry() {
         sessionStatus: state.sessionStatus,
         edges: state.edges,
         pauses: state.pauses,
+        climaxes: state.climaxes || 0,
+        cameEarlyCount: state.cameEarlyCount || 0,
         strokerSpeed: state.strokerSpeed,
         prostateSpeed: state.prostateSpeed,
         history: state.history,

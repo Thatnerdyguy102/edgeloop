@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.11
+
+- **A resting rate that stays too high can come down.** After about a minute continuously under the resting heart rate, live calibration lowers the session resting rate to the typical heart rate from that stretch. With live calibration off, EdgeLoop offers that lower resting rate and changes it only if you accept.
+- **Climaxes are counted beside Edges and Pauses.** The count includes Force Orgasm, the Climax ending, and finished orgasms in Edge Training or The Oracle. Came Early is not counted there. Came Early has its own counter beside Climaxes.
+
 ## 1.1.4.33-fork.10
 
 - **Handy left and right speed buttons change session intensity.** EdgeLoop reads the speed before the pattern writes its own speed over it, and it adopts the button change on the first read instead of waiting for a second one.
