@@ -4,6 +4,12 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.7
+
+- **Endless hides Climax, Soft Landing, and Strict Denial.** Those timer endings stay in the Session Endgame list for Fixed and Mystery. With Endless and no other endgame, the selected ending reads No endgame. Survival, Edge Training, The Oracle, and No Nut November can still be selected.
+- **Handy battery shows on its status card.** Battery-equipped Handys report the charge on the newer connection, and the card shows it the same way the heart-rate monitor does. A Handy with no battery stays blank.
+- **Show secondary sits with Play Style.** It is next to Length and Window, as a start-of-session choice, instead of on the primary channel row.
+
 ## 1.1.4.33-fork.6
 
 - **Session length and window sit with Play Style.** They are no longer on the heart-rate card, so the controls, heart-rate and HRV settings, and the graph are closer together.

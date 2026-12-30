@@ -917,6 +917,13 @@
                   </div>
                 </div>
               </div>
+              <label id="showSecondaryToggleWrap" class="hr-tile flex items-center gap-2 text-[9px] font-semibold text-slate-400 cursor-pointer">
+                  <span>Secondary</span>
+                  <span class="relative inline-flex items-center">
+                    <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </span>
+                </label>
         </div>
 
         </div>
@@ -933,7 +940,7 @@
             </button>
             <div id="endgameExtra" class="px-2.5 pb-2.5 space-y-2">
             <p id="endgameDetail" class="text-[10px] text-slate-300 leading-snug">When the timer runs out, the toys surge to 100%.</p>
-            <p id="endlessEndgameNote" class="hidden text-[10px] text-slate-400 leading-snug">Endless runs until you stop it, so there is no timer ending. Climax, Soft Landing, and Strict Denial apply to Fixed and Mystery.</p>
+            <p id="endlessEndgameNote" class="hidden text-[10px] text-slate-400 leading-snug">Endless has no timer ending. Survival, Edge Training, The Oracle, and No Nut November can still be selected.</p>
             <div id="timerEnding" class="space-y-1.5">
               <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">When the timer runs out</span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5" id="paramEndgameContainer">
@@ -1277,13 +1284,6 @@
                 Primary Channel (Strokers / Machines)
               </span>
               <div class="flex items-center gap-1.5 font-mono">
-                <label id="showSecondaryToggleWrap" class="flex items-center gap-1 text-[9px] font-semibold text-slate-400 cursor-pointer">
-                  <span>Secondary</span>
-                  <span class="relative inline-flex items-center">
-                    <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
-                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
-                  </span>
-                </label>
                 <span id="strokeRangeBadge" class="text-[9px] text-teal-400 bg-teal-950/60 px-1.5 py-0.2 rounded border border-teal-800">Zone: 0-100%</span>
                 <span id="strokerVal" class="text-rose-400 font-bold">0%</span>
               </div>
@@ -1372,7 +1372,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.6</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.7</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

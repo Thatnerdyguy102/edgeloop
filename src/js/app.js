@@ -3831,7 +3831,11 @@ function renderModeDetail() {
     const goalDetail = document.getElementById('endgameDetail');
     if (styleName) styleName.textContent = MODE_NAMES[style] || style;
     if (styleDetail) styleDetail.textContent = MODE_DETAILS[style] || '';
-    if (!state.gameMode) {
+    const endlessNoEnding = state.durationMode === 'endless' && !state.gameMode;
+    if (endlessNoEnding) {
+        if (goalName) goalName.textContent = 'No endgame';
+        if (goalDetail) goalDetail.textContent = 'Endless runs until you stop it.';
+    } else if (!state.gameMode) {
         const ending = state.endgameType || 'orgasm';
         if (goalName) goalName.textContent = ENDING_NAMES[ending] || ENDING_NAMES.orgasm;
         if (goalDetail) goalDetail.textContent = ENDING_DETAILS[ending] || '';
@@ -3852,7 +3856,18 @@ function renderModeDetail() {
     // keeps going until Stop. The Oracle decides its own finish. NNN uses
     // the denial percent on its own card.
     const timerMatters = state.gameMode === 'edgetrain';
-    document.getElementById('timerEnding')?.classList.toggle('hidden', Boolean(choosingEnding) || !timerMatters);
+    document.getElementById('timerEnding')?.classList.toggle('hidden', Boolean(choosingEnding) || !timerMatters || state.durationMode === 'endless');
+    syncEndlessEndgame();
+}
+
+function syncEndlessEndgame() {
+    const endless = state.durationMode === 'endless';
+    document.querySelectorAll('#gameModesGrid [data-mode="goal-off"][data-endgame]').forEach((card) => {
+        card.classList.toggle('hidden', endless);
+        card.style.display = endless ? 'none' : '';
+    });
+    const note = document.getElementById('endlessEndgameNote');
+    if (note) note.classList.toggle('hidden', !endless || Boolean(state.gameMode));
 }
 
 function setChoiceDrawer(drawerId, buttonId, open) {
@@ -3905,7 +3920,7 @@ function highlightModeCard() {
         const mode = c.getAttribute('data-mode');
         const ending = c.getAttribute('data-endgame');
         const on = mode === 'goal-off'
-            ? !state.gameMode && ending === (state.endgameType || 'orgasm')
+            ? state.durationMode !== 'endless' && !state.gameMode && ending === (state.endgameType || 'orgasm')
             : (mode === state.teaseMode || mode === state.gameMode);
         const check = c.querySelector('.mode-check');
         const title = c.querySelector('.font-bold');
@@ -4527,6 +4542,11 @@ setVacuglideHandlers({
         renderVacuglideValves();
         triggerDisconnectAlert(reason || 'The VacuGlide went offline.', 'vacuglideLink');
     },
+    onBattery: (level) => {
+        if (!handyConnected) return;
+        state.handyBattery = level;
+        setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
+    },
     onNotice: (message) => {
         if (!isVacuglideConnected() || !message) return;
         setVacuglideStatus(message, 'busy');
@@ -4764,9 +4784,9 @@ function setDurationMode(mode) {
     paramFixedContainer?.classList.toggle('hidden', mode !== 'fixed');
     paramRangeContainer?.classList.toggle('hidden', mode !== 'range');
     paramEndlessContainer?.classList.toggle('hidden', mode !== 'endless');
-    document.getElementById('timerEnding')?.classList.toggle('hidden', mode === 'endless');
-    document.getElementById('endlessEndgameNote')?.classList.toggle('hidden', mode !== 'endless');
-    document.getElementById('endgameDetail')?.classList.toggle('hidden', mode === 'endless');
+    syncEndlessEndgame();
+    highlightModeCard();
+    renderModeDetail();
     validateDurationInputs();
     updateTimerDisplay();
 }

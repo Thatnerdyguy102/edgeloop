@@ -20,7 +20,7 @@
 // reports failures through the error handler installed by app.js.
 
 import { parseSlideRead, parseVelocityRead, parseModeRead, parseHampState, HANDY_MODE_HRPP, HANDY_MODE_HAMP, HANDY_MODE_HSP } from '../handy-session.js';
-import { HANDY_V3_BASE, v3Headers, strokeBody, unwrapResult } from './handy-hsp-protocol.js';
+import { HANDY_V3_BASE, v3Headers, strokeBody, unwrapResult, sseUrl, parseSseMessage } from './handy-hsp-protocol.js';
 
 import {
     HANDY_API_BASE,
@@ -427,6 +427,7 @@ function markOffline(reason) {
     if (!handyConnected) return;
     const key = handyKey;
     handyConnected = false;
+    stopHandyBatteryWatch();
     handyIsHampRunning = false;
     handyStartInFlight = false;
     handyMotionUnknown = false;
@@ -597,6 +598,7 @@ export async function connectHandy(key) {
     lastPowerPollAt = 0;
     startOfflinePolling();
     startDeviceReads();
+    startHandyBatteryWatch();
 
     return {
         battery: parseBatteryLevel(info),
@@ -614,6 +616,7 @@ export function disconnectHandy() {
     const key = handyKey;
     cancelOfflineStop();
     stopOfflinePolling();
+    stopHandyBatteryWatch();
     handyConnected = false;
     handyStartInFlight = false;
     handyMotionUnknown = false;
@@ -1405,4 +1408,60 @@ export async function queryHandyBattery(key = handyKey) {
     } catch (e) {
         return null;
     }
+}
+
+// Battery-equipped Handys report charge on the v3 event stream
+// (battery_changed). There is no GET endpoint for the level. The stream is
+// opened while connected; devices without a battery never send a level, and
+// GET /capabilities says whether the hardware has one.
+let handyBatterySource = null;
+let handyBatteryWatch = 0;
+
+function stopHandyBatteryWatch() {
+    handyBatteryWatch += 1;
+    if (handyBatterySource) {
+        try { handyBatterySource.close(); } catch (e) {}
+        handyBatterySource = null;
+    }
+}
+
+function batteryPercentFromEvent(data) {
+    if (!data || typeof data !== 'object') return null;
+    const raw = data.level ?? data.battery ?? data.batteryLevel ?? null;
+    if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return null;
+    const scaled = n <= 1 ? n * 100 : n;
+    return Math.max(0, Math.min(100, Math.round(scaled)));
+}
+
+async function startHandyBatteryWatch() {
+    stopHandyBatteryWatch();
+    const watch = handyBatteryWatch;
+    const key = handyKey;
+    const appId = typeof handlers.getAppId === 'function' ? handlers.getAppId() : '';
+    if (!handyConnected || !key || !appId) return;
+    const caps = await v3Request('/capabilities', { key });
+    if (watch !== handyBatteryWatch || !handyConnected) return;
+    const result = caps.ok ? unwrapResult(caps.body) : null;
+    if (result && result.battery === false) return;
+    if (typeof EventSource !== 'function') return;
+    let source;
+    try {
+        source = new EventSource(sseUrl(appId, key, ['battery_changed']));
+    } catch (e) {
+        return;
+    }
+    handyBatterySource = source;
+    const onBattery = (ev) => {
+        if (watch !== handyBatteryWatch || !handyConnected) return;
+        const msg = parseSseMessage(ev && ev.type, ev && ev.data);
+        if (!msg || msg.type !== 'battery_changed') return;
+        if (msg.key && msg.key !== key) return;
+        const level = batteryPercentFromEvent(msg.data);
+        if (level === null) return;
+        if (typeof handlers.onBattery === 'function') handlers.onBattery(level);
+    };
+    source.addEventListener('battery_changed', onBattery);
+    source.addEventListener('message', onBattery);
 }
