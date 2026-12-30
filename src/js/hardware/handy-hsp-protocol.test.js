@@ -363,7 +363,7 @@ describe('events', () => {
         assert.match(classifyHspEvent({ type: 'mode_changed', data: { mode: 0 } }).reason, /Another app took control/);
         assert.equal(classifyHspEvent({ type: 'mode_changed', data: { mode: 4, mode_session_id: 8 } }, { modeSessionId: 8 }).action, 'ignore');
         assert.equal(classifyHspEvent({ type: 'mode_changed', data: { mode: 0 } }, { expectingMode: true }).action, 'ignore', 'a change we made ourselves');
-        assert.equal(classifyHspEvent({ type: 'button_event', data: { button: 0, event: 2 } }).action, 'pause');
+        assert.equal(classifyHspEvent({ type: 'button_event', data: { button: 0, event: 2 } }).action, 'power');
         assert.equal(classifyHspEvent({ type: 'slider_blocked', data: {} }).action, 'pause');
         assert.equal(classifyHspEvent({ type: 'temp_high', data: {} }).action, 'pause');
         assert.equal(classifyHspEvent({ type: 'device_disconnected', data: {} }).action, 'offline');

@@ -1278,7 +1278,7 @@
                 <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-teal-600"></div>
               </label>
             </div>
-            <p class="text-[9px] text-slate-400 leading-snug">Off by default. Works in nearly any mode, including endless. When on, the Handy action button and the on-screen Edged button mark a missed edge and tune this session's thresholds instead of pausing. Turning it on turns session logging on; turning it off leaves logging on. Tuned values are only saved for next time when you press Save.</p>
+            <p class="text-[9px] text-slate-400 leading-snug">Off by default. Works in nearly any mode, including endless. When on, pausing with the on-screen pause button or a single click of the Handy power button also marks a missed edge and tunes this session's thresholds. It tunes once when you pause, not when you resume. Turning it on turns session logging on; turning it off leaves logging on. Tuned values are only saved for next time when you press Save.</p>
             <div id="liveCalibrationBody" class="hidden space-y-1 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
               <div class="grid grid-cols-3 gap-1 font-semibold text-slate-500 text-[9px] uppercase"><span></span><span>Starting</span><span>Current</span></div>
               <div class="grid grid-cols-3 gap-1"><span>HR ceiling</span><span id="liveCalibrationHrStart" class="font-mono text-slate-200">--</span><span id="liveCalibrationHrNow" class="font-mono text-teal-300">--</span></div>
@@ -1312,7 +1312,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.1</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1323,7 +1323,7 @@
         <span>•</span>
         <a href="https://discord.gg/ZSqmV7ctcU" target="_blank" rel="noopener noreferrer" class="hover:text-slate-300 transition underline">Discord</a>
         <span>•</span>
-        <a href="https://github.com/marshallmims/edgeloop" target="_blank" rel="noopener noreferrer" class="hover:text-slate-300 transition underline">GitHub</a>
+        <a href="https://github.com/Thatnerdyguy102/edgeloop" target="_blank" rel="noopener noreferrer" class="hover:text-slate-300 transition underline">GitHub</a>
         <span>•</span>
         <a href="https://ko-fi.com/edgeloopapp" target="_blank" rel="noopener noreferrer" class="hover:text-slate-300 transition underline">☕ Support this project</a>
       </div>
@@ -2066,7 +2066,7 @@
       <!-- 7. Changelog -->
       <div id="modalBodyChangelog" class="space-y-2.5 hidden">
         <div id="changelogBody" class="text-xs text-slate-400 space-y-2 max-h-[60vh] overflow-y-auto pr-1 leading-relaxed"></div>
-        <p class="text-[10px] text-slate-500 leading-snug">Same list as <a id="changelogGithubLink" href="https://github.com/marshallmims/edgeloop/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">CHANGELOG.md on GitHub</a>. A published <a id="changelogReleasesLink" href="https://github.com/marshallmims/edgeloop/releases" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">Release</a> is what posts that version to Discord.</p>
+        <p class="text-[10px] text-slate-500 leading-snug">Same list as <a id="changelogGithubLink" href="https://github.com/Thatnerdyguy102/edgeloop/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">CHANGELOG.md on GitHub</a>. A published <a id="changelogReleasesLink" href="https://github.com/Thatnerdyguy102/edgeloop/releases" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-300">Release</a> is what posts that version to Discord.</p>
       </div>
 
       <!-- 8. Legal Disclaimer Modal -->

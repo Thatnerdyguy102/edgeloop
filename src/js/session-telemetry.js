@@ -38,7 +38,7 @@ export const PAUSE_REASONS = Object.freeze([
     'hr-signal', 'hr-link',
     'handy', 'handy-stop',
     'vacuglide', 'intiface', 'tcode',
-    'video', 'beat-sync', 'edged',
+    'video', 'beat-sync', 'edged', 'power',
     'device'
 ]);
 
@@ -130,6 +130,9 @@ function cleanPoint(point) {
         primaryOn: flag(src.primaryOn),
         intensity: pct(src.intensity),
         pauseReason: status === 'PAUSED' ? pauseReasonFromSource(src.pauseReason) : '',
+        // Handy button session values and what reached the device.
+        ...(src.handy && typeof src.handy === 'object' ? { handy: cleanHandySample(src.handy) } : {}),
+        ...(finite(src.hrvChange) && src.liveCalibration !== true ? { hrvChange: Math.round(src.hrvChange * 10) / 10 } : {}),
         ...(src.liveCalibration === true ? {
             liveCalibration: true,
             hrvChange: finite(src.hrvChange) ? Math.round(src.hrvChange * 10) / 10 : null,
@@ -137,6 +140,48 @@ function cleanPoint(point) {
         } : {})
     };
 }
+
+function optPct(v) {
+    return finite(v) ? pct(v) : null;
+}
+
+function cleanHandySample(h) {
+    const range = (r) => (r && typeof r === 'object' && finite(r.min) && finite(r.max) ? { min: pct(r.min), max: pct(r.max) } : null);
+    return {
+        connected: flag(h.connected),
+        mode: finite(h.mode) ? Math.round(h.mode) : null,
+        beatSync: flag(h.beatSync),
+        sessionIntensity: optPct(h.sessionIntensity),
+        sessionRange: range(h.sessionRange),
+        strokeSent: range(h.strokeSent),
+        pauses: Math.max(0, Math.round(num(h.pauses, 0)))
+    };
+}
+
+const HANDY_LOG_KINDS = Object.freeze([
+    'stroke-readback', 'stroke-readback-skipped', 'speed-readback', 'range-adopted', 'intensity-adopted',
+    'power-button', 'power-button-session', 'mode', 'api-error', 'button-event', 'stroke-sent', 'session'
+]);
+
+function cleanHandyEvent(e) {
+    const src = e && typeof e === 'object' ? e : {};
+    const out = { t: Math.max(0, Math.round(num(src.t, 0))), kind: HANDY_LOG_KINDS.includes(src.kind) ? src.kind : 'session' };
+    for (const k of ['action', 'origin', 'status', 'reason', 'path', 'message', 'source']) {
+        if (src[k] !== undefined && src[k] !== null) out[k] = shortText(src[k], 80);
+    }
+    for (const k of ['mode', 'previous', 'hampState', 'device', 'sent', 'sessionIntensity', 'pauses']) {
+        if (finite(src[k])) out[k] = Math.round(src[k] * 10) / 10;
+    }
+    for (const k of ['device', 'sent', 'sessionRange', 'strokeSent']) {
+        const r = src[k];
+        if (r && typeof r === 'object' && finite(r.min) && finite(r.max)) out[k] = { min: pct(r.min), max: pct(r.max) };
+    }
+    if (finite(src.hrvChange)) out.hrvChange = Math.round(src.hrvChange * 10) / 10;
+    if (typeof src.liveCalibration === 'boolean') out.liveCalibration = src.liveCalibration;
+    return out;
+}
+
+const MAX_HANDY_EVENTS = 1500;
 
 function signature(point) {
     return [point.status, point.mode, point.game, point.edged, point.orgasm, point.stall, point.edges, point.hrSignal, point.pauseReason].join('|');
@@ -148,6 +193,7 @@ export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = 
     let series = [];
     let events = [];
     let calibration = [];
+    let handy = [];
     let lastAt = -Infinity;
     let lastSig = null;
     const gap = finite(intervalMs) && intervalMs > 0 ? intervalMs : SERIES_INTERVAL_MS;
@@ -164,6 +210,7 @@ export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = 
             series = [];
             events = [];
             calibration = [];
+            handy = [];
             lastAt = -Infinity;
             lastSig = null;
         },
@@ -196,8 +243,13 @@ export function createSessionLog({ intervalMs = SERIES_INTERVAL_MS, maxSeries = 
             calibration.push(cleanLiveEvent(event));
             if (calibration.length > MAX_LIVE_EVENTS) calibration.splice(0, calibration.length - MAX_LIVE_EVENTS);
         },
+        handy(event) {
+            handy.push(cleanHandyEvent(event));
+            if (handy.length > MAX_HANDY_EVENTS) handy.splice(0, handy.length - MAX_HANDY_EVENTS);
+        },
         snapshot() {
             return {
+                ...(handy.length ? { handy: handy.map((e) => ({ ...e })) } : {}),
                 ...(calibration.length ? { calibration: calibration.map((e) => cleanLiveEvent(e)) } : {}),
                 series: series.map((p) => ({ ...p })),
                 events: events.map((e) => ({ ...e }))
@@ -366,6 +418,7 @@ export function buildSessionExport(input = {}) {
         };
     });
     const calibration = (Array.isArray(trace.calibration) ? trace.calibration : []).slice(-MAX_LIVE_EVENTS).map(cleanLiveEvent);
+    const handy = (Array.isArray(trace.handy) ? trace.handy : []).slice(-MAX_HANDY_EVENTS).map(cleanHandyEvent);
     return {
         telemetryVersion: TELEMETRY_VERSION,
         appVersion: shortText(input.appVersion, 16),
@@ -377,6 +430,7 @@ export function buildSessionExport(input = {}) {
         script: cleanScript(input.script),
         series,
         events,
-        ...(calibration.length ? { liveCalibration: calibration } : {})
+        ...(calibration.length ? { liveCalibration: calibration } : {}),
+        ...(handy.length ? { handyLog: handy } : {})
     };
 }

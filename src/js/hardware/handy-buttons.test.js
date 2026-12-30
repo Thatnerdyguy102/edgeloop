@@ -73,19 +73,20 @@ async function running() {
 }
 
 describe('Handy button read-back (HAMP)', () => {
-    it('reports a stroke changed on the device and then continues from EdgeLoop stroke in the new range', async () => {
+    it('reports a stroke changed on the device and leaves that button range on the device', async () => {
         await running();
         device.min = 20; device.max = 70;
         await tick(550);
         await readDeviceButtons();
         assert.equal(strokeReports.length, 1);
         assert.deepEqual(strokeReports[0].dev, { min: 20, max: 70 });
-        // app.js places the generated stroke inside the new session range.
+        // A later pattern stroke must not overwrite the window the buttons set.
         dispatchHandy(50, 20, 70, true, 15, 75, 5);
+        dispatchHandy(50, 30, 60);
         await tick(20);
-        const slides = sent('/slide', 'PUT').map((c) => c.body);
-        assert.ok(slides.length >= 1);
-        assert.notDeepEqual(slides[slides.length - 1], { min: 5, max: 95 });
+        assert.equal(sent('/slide', 'PUT').length, 0);
+        assert.equal(device.min, 20);
+        assert.equal(device.max, 70);
     });
 
     it('does not clamp a widened device range back during the read', async () => {
@@ -98,20 +99,24 @@ describe('Handy button read-back (HAMP)', () => {
         assert.equal(sent('/slide', 'PUT').length, 0);
     });
 
-    it('still sends a new range when EdgeLoop itself changes the stroke', async () => {
+    it('does not send EdgeLoop stroke over a range the buttons set', async () => {
         await running();
         device.min = 20; device.max = 70;
         await tick(550);
         await readDeviceButtons();
         dispatchHandy(50, 30, 60);
         await tick(10);
-        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), [{ min: 30, max: 60 }]);
+        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), []);
+        assert.equal(device.min, 20);
+        assert.equal(device.max, 70);
     });
 
     it('reports a speed changed on the device and does not undo it while the target is unchanged', async () => {
         await running();
         device.velocity = 65;
         await tick(550);
+        await readDeviceButtons();
+        assert.deepEqual(speedReports, []);
         await readDeviceButtons();
         assert.deepEqual(speedReports, [{ v: 65, sent: 50 }]);
         dispatchHandy(65, 5, 95);
@@ -151,23 +156,23 @@ describe('Handy button read-back (HAMP)', () => {
 });
 
 describe('Handy action button as pattern mode', () => {
-    it('treats an unexpected switch to HRPP as the action button and restores HAMP', async () => {
+    it('leaves the action button in pattern mode and does not treat it as Edged', async () => {
         await running();
         mode = 9;
-        assert.equal(await checkPatternMode(KEY, { force: true }), true);
-        assert.equal(patternCalls, 1);
-        assert.equal(mode, 0);
-        assert.ok(sent('/mode', 'PUT').some((c) => c.body && c.body.mode === 0));
+        assert.equal(await checkPatternMode(KEY, { force: true }), false);
+        assert.equal(patternCalls, 0);
+        assert.equal(mode, 9);
+        assert.equal(sent('/mode', 'PUT').length, 0);
     });
 
-    it('does not count the same pattern-mode switch twice while it is still HRPP', async () => {
+    it('does not switch the device back out of pattern mode', async () => {
         await running();
         mode = 9;
         await checkPatternMode(KEY, { force: true });
-        // Pretend the restore has not landed yet.
         mode = 9;
         await checkPatternMode(KEY, { force: true });
-        assert.equal(patternCalls, 1);
+        assert.equal(patternCalls, 0);
+        assert.equal(sent('/mode', 'PUT').length, 0);
     });
 
     it('does not mistake HAMP or beat-sync HSP for the action button', async () => {

@@ -79,7 +79,8 @@ import {
     isUrgentAllowanceChange,
     createRequestBudget,
     classifyHspEvent,
-    parseSseMessage
+    parseSseMessage,
+    createPowerClick
 } from './handy-hsp-protocol.js';
 import { describeDeviceStop } from './handy-protocol.js';
 import { holdPoints, handySpeedCeiling, PLANNER_MIN_SEGMENT_MS } from '../player/script-shaper.js';
@@ -145,6 +146,7 @@ function finite(v) {
 //   handlers                { onPause(reason, cause), onOffline(reason),
 //                             onStopUnconfirmed(message, key, { runsOutSeconds }),
 //                             onStopConfirmed(key), onNotice(message), onLog(type, data),
+//                             onPowerButton(data, stage)  one power-button click,
 //                             onStatus() }
 //   timings                 overrides of HSP_TIMINGS
 //   base                    the API base (tests)
@@ -1313,6 +1315,38 @@ export function createHandyHsp({
         state.pollTimer = clear(state.pollTimer);
     }
 
+    // The power button's single click, folded from its press stages so one
+    // click is one pause/resume toggle. A PRESSED with no later report is
+    // taken as a click after pressedOnlyMs.
+    const powerClick = createPowerClick();
+    const POWER_PRESSED_ONLY_MS = 1500;
+    let powerPressTimer = null;
+    function clearPowerPressTimer() {
+        if (powerPressTimer !== null) {
+            clearTimer(powerPressTimer);
+            powerPressTimer = null;
+        }
+    }
+    function firePowerClick(stage, data) {
+        call('onLog', 'button_event', { ...(data && typeof data === 'object' ? data : {}), powerClick: stage });
+        call('onPowerButton', data, stage);
+    }
+    function notePowerStage(action, data) {
+        call('onLog', 'button_event', { ...(data && typeof data === 'object' ? data : {}), powerStage: action });
+        const at = now();
+        const clicked = powerClick.stage(action, at);
+        if (action === 'power-down') {
+            clearPowerPressTimer();
+            powerPressTimer = setTimer(() => {
+                powerPressTimer = null;
+                if (powerClick.pressedOnly(now())) firePowerClick('pressed-only', data);
+            }, POWER_PRESSED_ONLY_MS);
+        } else {
+            clearPowerPressTimer();
+        }
+        if (clicked) firePowerClick(action, data);
+    }
+
     function onSseMessage(state, name, text) {
         if (sse !== state || !session) return;
         const msg = parseSseMessage(name, text);
@@ -1340,7 +1374,14 @@ export function createHandyHsp({
                 call('onPause', msg.type === 'slider_blocked' ? describeDeviceStop(what.reason) : what.reason, msg.type);
                 stop({ reason: msg.type });
                 break;
+            case 'power':
+            case 'power-down':
+            case 'power-up':
+            case 'power-long':
+                notePowerStage(what.action, msg.data);
+                break;
             case 'pattern':
+                call('onLog', 'mode_changed', msg.data);
                 call('onPatternMode');
                 break;
             case 'stroke':

@@ -57,19 +57,17 @@ describe('live calibration toggle', () => {
         assert.doesNotMatch(html, /id="liveCalibrationToggle"[^>]*checked/);
     });
 
-    it('leaves the Edged button and the action button unchanged while off', () => {
-        const press = app.match(/function pressEdged\(source = 'screen'\) \{[\s\S]*?\n\}/)[0];
-        const live = press.indexOf('liveCalibrationActive(liveCalibration, state.activeMode)');
-        const mark = press.indexOf('markLiveEdge(source)');
-        const calibrate = press.indexOf("state.activeMode === 'calibrate'");
-        const manual = press.indexOf('countManualEdge()');
-        const pause = press.indexOf("pauseSession(null, 'edged')");
-        assert.ok(live >= 0 && mark > live);
-        assert.ok(calibrate > mark && manual > calibrate && pause > manual);
-        // The live branch returns before the normal Edged action.
-        assert.match(press.slice(mark, calibrate), /return;/);
-        assert.match(app, /function onHandyPatternMode\(\) \{[\s\S]*?pressEdged\('handy'\)/);
-        assert.match(app, /edgedBtn'\)\?\.addEventListener\('click', \(\) => pressEdged\(\)\)/);
+    it('leaves the Edged button as the normal edge action, and pause feeds live calibration', () => {
+        const start = app.indexOf("document.getElementById('edgedBtn')?.addEventListener('click'");
+        assert.ok(start >= 0);
+        const press = app.slice(start, start + 900);
+        assert.doesNotMatch(press, /markLiveEdge/);
+        assert.match(press, /state\.activeMode === 'calibrate'/);
+        assert.match(press, /countManualEdge\(\)/);
+        assert.match(press, /pauseSession\(null, 'edged'\)/);
+        assert.doesNotMatch(app, /pressEdged\('handy'\)/);
+        assert.match(app, /function notePauseForLiveCalibration/);
+        assert.match(app, /notePauseForLiveCalibration\(source\)/);
     });
 
     it('keeps the one-time Calibration mode on its own Edged behavior', () => {

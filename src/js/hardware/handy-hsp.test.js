@@ -917,10 +917,16 @@ describe('events and the link', () => {
         assert.equal(h.events.pauses.length, 0);
     });
 
-    it('pauses and stops on the device button, a blocked slider or heat', async () => {
-        for (const [type, re] of [['button_event', /button was pressed/], ['slider_blocked', /slider blocked/], ['temp_high', /running hot/]]) {
+    it('reports a power-button click, and pauses and stops on a blocked slider or heat', async () => {
+        const power = [];
+        const clicked = await playing({}, { extraHandlers: { onPowerButton: () => power.push(1) } });
+        clicked.sse().emit('button_event', { connection_key: KEY, data: { button: 0, event: 2 } });
+        await clicked.sched.advance(0);
+        assert.equal(power.length, 1);
+        assert.equal(clicked.events.pauses.length, 0);
+        for (const [type, re] of [['slider_blocked', /slider blocked/], ['temp_high', /running hot/]]) {
             const { sched, sse, events, api } = await playing();
-            sse().emit(type, { connection_key: KEY, data: { button: 0, event: 2 } });
+            sse().emit(type, { connection_key: KEY, data: {} });
             await sched.advance(0);
             assert.equal(events.pauses.length, 1, type);
             assert.match(events.pauses[0].reason, re);

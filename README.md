@@ -1,5 +1,8 @@
 # EdgeLoop: Autonomous Biofeedback Edging System
 
+This repository is the thatnerdyguy fork of [marshallmims/edgeloop](https://github.com/marshallmims/edgeloop), not the upstream release. It adds HRV edge detection, Handy button session controls, and live edge calibration. The Handy power button and the on-screen pause button pause and resume the session. See [CHANGELOG.md](CHANGELOG.md) for this fork's changes. The upstream project text follows.
+
+
 EdgeLoop is an open-source, client-side biofeedback edging engine that links Bluetooth heart rate monitors to teledildonic hardware, automatically modulating stimulation in real time to keep you balanced right on the edge.
 
 ---

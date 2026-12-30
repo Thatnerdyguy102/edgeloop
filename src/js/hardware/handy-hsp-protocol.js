@@ -558,8 +558,22 @@ export function classifyHspEvent(event, ctx = {}) {
             if (mode === 9) return { action: 'pattern', reason: '' };
             return { action: 'pause', reason: 'Another app took control of The Handy.' };
         }
-        case 'button_event':
-            return { action: 'pause', reason: "The Handy's button was pressed." };
+        case 'button_event': {
+            // ButtonEvent: button 0 is POWER; event 0 PRESSED, 1 RELEASED,
+            // 2 SHORT_PRESS, 3-5 long press. One click can be reported as
+            // several stages, so the stages are passed on separately and
+            // createPowerClick folds them into one click.
+            const button = Number(data.button);
+            if (data.button === undefined || data.button === null || button !== 0) {
+                return { action: 'log', reason: 'button_event' };
+            }
+            const stage = data.event === undefined || data.event === null ? 2 : Number(data.event);
+            if (stage === 0) return { action: 'power-down', reason: '' };
+            if (stage === 1) return { action: 'power-up', reason: '' };
+            if (stage === 2) return { action: 'power', reason: "The Handy's power button was pressed." };
+            if (stage >= 3 && stage <= 5) return { action: 'power-long', reason: '' };
+            return { action: 'log', reason: 'button_event' };
+        }
         case 'slider_blocked':
             return { action: 'pause', reason: 'The Handy reported its slider blocked.' };
         case 'temp_high':
@@ -576,6 +590,47 @@ export function classifyHspEvent(event, ctx = {}) {
         default:
             return { action: 'ignore', reason: '' };
     }
+}
+
+// Folds the stages of one power-button click into a single click.
+// A click can arrive as PRESSED, then SHORT_PRESS and/or RELEASED, in any
+// order. The first stage that completes the click fires; later stages of
+// the same click do not. A PRESSED with nothing after it fires after
+// pressedOnlyMs, unless a long press started. A long press never fires.
+export function createPowerClick({ pressedOnlyMs = 1500, sameClickMs = 2500 } = {}) {
+    let down = false;
+    let fired = false;
+    let long = false;
+    let firedAt = -Infinity;
+    return {
+        // Returns true when this stage is one new click.
+        stage(action, now = Date.now()) {
+            if (action === 'power-down') {
+                down = true; fired = false; long = false;
+                return false;
+            }
+            if (action === 'power-long') {
+                long = true;
+                return false;
+            }
+            if (action === 'power' || action === 'power-up') {
+                if (long) { down = false; return false; }
+                if (fired && (down || now - firedAt < sameClickMs)) { if (action === 'power-up') down = false; return false; }
+                fired = true; firedAt = now;
+                if (action === 'power-up') down = false;
+                return true;
+            }
+            return false;
+        },
+        // Call pressedOnlyMs after a PRESSED: true when that press never got
+        // a short-press or release report and was not a long press.
+        pressedOnly(now = Date.now()) {
+            if (!down || fired || long) return false;
+            fired = true; firedAt = now;
+            return true;
+        },
+        reset() { down = false; fired = false; long = false; firedAt = -Infinity; }
+    };
 }
 
 // One SSE message as it arrives: its name (the EventSource event type, or

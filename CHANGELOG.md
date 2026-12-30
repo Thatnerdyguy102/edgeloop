@@ -4,6 +4,19 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.1
+
+This is the thatnerdyguy fork of EdgeLoop, not the upstream release. It is based on upstream 1.1.4.33 and adds the changes below.
+
+- **Handy power button pauses and resumes the session.** A single click of the power button uses the same pause and play loop as the on-screen pause button, and a pause from either one adds to the pauses counter. The on-screen Edged button and the Handy action button are back to their earlier behavior. The action button is not an edge.
+- **Live edge calibration follows a pause.** When that toggle is on, pausing with the on-screen pause button or the Handy power button marks a missed edge and tunes this session's thresholds once. Resuming does not tune again.
+- **Handy range buttons keep the range they set.** Up and down change the session stroke range, and EdgeLoop no longer writes its own pattern stroke back over that window. A pause or stop does not put the old range back.
+- **Handy speed buttons change session intensity.** A speed read has to stay different on a second read before it counts as a left or right button, so a pattern speed change is not taken as a button. Range buttons do not change intensity.
+- **Session logs record Handy button read-backs, the power button, device mode, API errors, the session range and intensity, the stroke sent, HRV, and live calibration.** The logs stay on this device.
+- **HRV edge detection.** RMSSD from the heart-rate strap can take part in edge detection, with an adjustable window. It is off until turned on.
+- **Handy button session controls.** Up and down adjust the session stroke range, and left and right adjust session intensity, for the current session. The session shows the starting and current values, and those can be saved as the starting values.
+- **Live edge calibration.** A toggle, off by default, lets a pause tune the session thresholds without saving them until Save is pressed.
+
 ## 1.1.4.33
 
 - **The focus warning can stay off.** Don't show this again on the note, and Focused window warning under Guards. The note sits on top and leaves the page readable, so a shared window can keep showing the session.

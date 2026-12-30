@@ -84,7 +84,7 @@ describe('pause reasons', () => {
     it('names a reason on every safety pause in the app', () => {
         const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
         assert.match(app, /pauseSession\(null, reason\)/);
-        assert.match(app, /pauseSession\('Paused\.', pendingPauseReason \|\| 'button'\)/);
+        assert.match(app, /pauseSession\('Paused\.', source\)/);
         assert.match(app, /pauseSession\('Paused\.', 'player'\)/);
         assert.match(app, /function countManualEdge/);
         assert.match(app, /function markCalibrationEdge/);

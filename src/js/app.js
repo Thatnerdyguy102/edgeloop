@@ -105,7 +105,7 @@ import {
     intensityChanged, strokeChanged, adoptDeviceRange, mapStrokeToSessionRange, currentStroke, setStartingStroke,
     intensityForDeviceSpeed, intensityForPlaybackRate, setSessionIntensity, savedStartingValues, markSaved
 } from './handy-session.js';
-import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents } from './hardware/handy.js';
+import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents, clearButtonHeldRange } from './hardware/handy.js';
 import { createHandyHsp } from './hardware/handy-hsp.js';
 import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from './hardware/handy-hsp-protocol.js';
 import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
@@ -360,6 +360,8 @@ const handyHsp = (!isRemotePage && scriptFeed) ? createHandyHsp({
         onOffline: (reason) => triggerDisconnectAlert(reason || 'The Handy went offline.', 'handy'),
         onDeviceStroke: (device, sent) => adoptHandyHspStroke(device, sent),
         onPatternMode: () => { notePatternModeFromEvents(); },
+        onPowerButton: () => handyPowerButton('beat-sync'),
+        onLog: (type, data) => logBeatSyncEvent(type, data),
         onDeviceRate: (rate) => adoptHandyRate(rate)
     }
 }) : null;
@@ -584,9 +586,7 @@ function paintEdgedButton() {
     const calibrating = state.activeMode === 'calibrate';
     btn.title = calibrating
         ? 'You are on the edge. Saves this heart rate as your max and eases the toys down, before an orgasm.'
-        : liveCalibrationActive(liveCalibration, state.activeMode)
-            ? 'Live Edge Calibration: mark a missed edge and tune the session thresholds. The session keeps running.'
-            : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
+                    : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
 }
 
 function commitEdge({ countNnn = true } = {}) {
@@ -2132,8 +2132,71 @@ function sessionLogFields(now = Date.now()) {
         ceiling: state.effectiveMaxHr,
         primaryOn: primaryStrokeLive(),
         intensity: state.intensityValue,
-        pauseReason: paused ? state.pauseReason : ''
+        pauseReason: paused ? state.pauseReason : '',
+        handy: handyLogSample(),
+        ...(hrvSnapshotCache && hrvSnapshotCache.usable && Number.isFinite(hrvSnapshotCache.changePercent)
+            ? { hrvChange: hrvSnapshotCache.changePercent } : {})
     };
+}
+
+function handyLogSample() {
+    return {
+        connected: Boolean(handyConnected),
+        mode: handyDeviceMode,
+        beatSync: Boolean(handyHsp && handyHsp.owns()),
+        sessionIntensity: currentIntensity(handySession),
+        sessionRange: currentStroke(handySession),
+        strokeSent: handySession.lastHandyStroke,
+        pauses: state.pauses || 0
+    };
+}
+
+// Handy diagnostics for the local session log: button read-backs, the power
+// button, device mode, API errors, and the session range and intensity.
+let handyDeviceMode = null;
+function logHandyEvent(entry = {}) {
+    if (entry.kind === 'mode' && Number.isFinite(entry.mode)) handyDeviceMode = entry.mode;
+    if (!sessionLogWanted() || isRemotePage) return;
+    const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN' || state.sessionStatus === 'PAUSED';
+    if (!live) return;
+    const now = Date.now();
+    if (funscriptSessionStart === 0) funscriptSessionStart = now;
+    const snap = handyLogSample();
+    sessionLog.handy({
+        ...entry,
+        t: Math.max(0, now - funscriptSessionStart),
+        status: state.sessionStatus,
+        sessionIntensity: snap.sessionIntensity,
+        sessionRange: snap.sessionRange,
+        strokeSent: snap.strokeSent,
+        pauses: snap.pauses,
+        liveCalibration: liveCalibrationActive(liveCalibration, state.activeMode),
+        ...(hrvSnapshotCache && hrvSnapshotCache.usable && Number.isFinite(hrvSnapshotCache.changePercent)
+            ? { hrvChange: hrvSnapshotCache.changePercent } : {})
+    });
+}
+
+// Events from the beat-sync (HSP) connection: button stages and clicks,
+// mode changes, and the other events it only logs.
+function logBeatSyncEvent(type, data) {
+    const d = data && typeof data === 'object' ? data : {};
+    const entry = { source: 'beat-sync', reason: String(type || '') };
+    if (type === 'button_event') {
+        entry.kind = 'button-event';
+        const bits = [];
+        if (d.button !== undefined) bits.push(`button ${d.button}`);
+        if (d.event !== undefined) bits.push(`event ${d.event}`);
+        if (d.powerStage) bits.push(String(d.powerStage));
+        if (d.powerClick) bits.push(`click (${d.powerClick})`);
+        entry.action = bits.join(' ') || 'button_event';
+    } else if (type === 'mode_changed') {
+        entry.kind = 'mode';
+        if (d.mode !== undefined && Number.isFinite(Number(d.mode))) entry.mode = Number(d.mode);
+    } else {
+        entry.kind = 'session';
+    }
+    if (typeof data === 'string' && data) entry.message = data;
+    logHandyEvent(entry);
 }
 
 function captureSessionLog(now = Date.now()) {
@@ -2604,6 +2667,7 @@ function startOrResumeSession() {
         resetLiveCalibration(liveCalibration);
         liveCalibrationMessage = '';
         beginHandySession(handySession, { intensity: state.intensityValue, stroke: handySavedRange() });
+        clearButtonHeldRange();
         renderHandySession();
         resetSessionCounters();
         setOrgasmMode(false, { settle: false });
@@ -2659,7 +2723,8 @@ playPauseBtn?.addEventListener('click', async () => {
         const started = startOrResumeSession();
         if (!started && handyHsp?.owns()) releaseHandyHsp();
     } else if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') {
-        pauseSession('Paused.', pendingPauseReason || 'button');
+        const source = pendingPauseReason || 'button';
+        if (pauseSession('Paused.', source)) notePauseForLiveCalibration(source);
         pendingPauseReason = '';
     }
     checkReadiness();
@@ -2676,16 +2741,13 @@ stopBtn?.addEventListener('click', () => {
     stopSession("Stopped");
 });
 
-// The on-screen Edged button. The Handy action button does the same thing.
-function pressEdged(source = 'screen') {
+// The on-screen Edged button, as before this fork: in Calibration mode it
+// saves the heart rate, otherwise it counts an edge and pauses (an edged
+// pause is not added to the pause total). Live Edge Calibration no longer
+// uses it; a pause from the on-screen pause button or the Handy power
+// button gives the calibration feedback instead.
+document.getElementById('edgedBtn')?.addEventListener('click', () => {
     if (isRemoteViewer || isRemoteController) return;
-    if (liveCalibrationActive(liveCalibration, state.activeMode)) {
-        markLiveEdge(source);
-        checkReadiness();
-        syncTelemetry();
-        updateEngine();
-        return;
-    }
     if (state.activeMode === 'calibrate') {
         markCalibrationEdge();
         checkReadiness();
@@ -2701,9 +2763,7 @@ function pressEdged(source = 'screen') {
     checkReadiness();
     syncTelemetry();
     updateEngine();
-}
-
-document.getElementById('edgedBtn')?.addEventListener('click', () => pressEdged());
+});
 
 // ---- Live Edge Calibration (src/js/live-calibration.js) ----
 // While the toggle is on, the Handy action button and the on-screen Edged
@@ -2984,7 +3044,7 @@ function downloadLiveCalibrationLog() {
         const entry = safeParse('edgeloop_history', []).find((s) => s.id === liveHistoryId);
         if (entry && entry.telemetry) {
             const stored = entry.telemetry;
-            data = buildSessionExport({ ...stored, trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration } });
+            data = buildSessionExport({ ...stored, trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration, handy: stored.handyLog } });
         }
     }
     if (!data) data = liveEndedLog;
@@ -3204,6 +3264,7 @@ function stopSession(outcome = "Stopped", voiceText = null) {
     if (wasActive) {
         endLiveCalibrationSession();
         endHandySession(handySession);
+        clearButtonHeldRange();
         setTimeout(renderHandySession, 0);
     }
     // Status and motors FIRST: nothing below (history, storage, voice) may
@@ -5724,7 +5785,9 @@ function handyBatteryLabel() {
 // in the new range rather than holding the device's own range.
 function adoptHandyStroke(device, sent) {
     if (!handyButtonsWatched()) return null;
+    const before = currentStroke(handySession);
     adoptDeviceRange(handySession, device, sent);
+    logHandyEvent({ kind: 'range-adopted', source: 'hamp', device, sent, reason: `${before.min}-${before.max} -> ${handySession.stroke.min}-${handySession.stroke.max}` });
     renderHandySession();
     if (!isRemotePage) updateEngine();
     return null;
@@ -5734,7 +5797,9 @@ function adoptHandyStroke(device, sent) {
 // Returns the window the device should hold for the new session range.
 function adoptHandyHspStroke(device, sent) {
     if (!handyButtonsWatched()) return null;
+    const before = currentStroke(handySession);
     adoptDeviceRange(handySession, device, sent);
+    logHandyEvent({ kind: 'range-adopted', source: 'beat-sync', device, sent, reason: `${before.min}-${before.max} -> ${handySession.stroke.min}-${handySession.stroke.max}` });
     renderHandySession();
     const w = handyHspWindow();
     if (!isRemotePage) updateEngine();
@@ -5753,6 +5818,7 @@ function adoptHandySpeed(device, sent) {
     });
     if (!mapped) return;
     setSessionIntensity(handySession, mapped.intensity);
+    logHandyEvent({ kind: 'intensity-adopted', source: 'hamp', device, sent });
     renderHandySession();
     if (!isRemotePage) updateEngine();
 }
@@ -5763,15 +5829,50 @@ function adoptHandyRate(rate) {
     const mapped = intensityForPlaybackRate({ rate, current: currentIntensity(handySession) });
     if (!mapped) return;
     setSessionIntensity(handySession, mapped.intensity);
+    logHandyEvent({ kind: 'intensity-adopted', source: 'beat-sync', device: rate });
     renderHandySession();
     if (!isRemotePage) updateEngine();
 }
 
-// The action button switched the device to its built-in patterns while
-// EdgeLoop was connected. Treat it as the Edged button, in every mode.
-function onHandyPatternMode() {
+// A pause the wearer asked for, from the on-screen pause button or the
+// Handy power button. When Live Edge Calibration is on, the pause is also
+// the missed-edge feedback, tuned once here. Resuming never tunes: by then
+// the heart rate has started to recover.
+function notePauseForLiveCalibration(source) {
     if (isRemotePage) return;
-    pressEdged('handy');
+    if (!liveCalibrationActive(liveCalibration, state.activeMode)) return;
+    markLiveEdge(source === 'power' ? 'power-pause' : 'pause');
+}
+
+// The Handy power button's single click: pause a running session, or resume
+// a paused one. Same loop as the on-screen pause button.
+let lastHandyPowerAt = 0;
+async function handyPowerButton(origin = 'hamp') {
+    if (isRemotePage) return;
+    const now = Date.now();
+    // A press and its short-press report can both arrive.
+    if (now - lastHandyPowerAt < 1200) return;
+    lastHandyPowerAt = now;
+    logHandyEvent({ kind: 'power-button-session', origin, status: state.sessionStatus });
+    if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') {
+        if (pauseSession('Paused.', 'power')) notePauseForLiveCalibration('power');
+    } else if (state.sessionStatus === 'PAUSED') {
+        if (handyBeatSyncWanted()) {
+            const ready = await handyHsp.prepare(handyHspWindow());
+            if (!ready.ok) {
+                triggerDisconnectAlert(ready.reason || 'Beat sync could not start. Switch it off to play the script as a rhythm.', 'beat-sync');
+                checkReadiness();
+                return;
+            }
+        }
+        const started = startOrResumeSession();
+        if (!started && handyHsp?.owns()) releaseHandyHsp();
+    } else {
+        return;
+    }
+    checkReadiness();
+    syncTelemetry();
+    updateEngine();
 }
 
 function handyButtonsWatched() {
@@ -5782,7 +5883,9 @@ setHandyHandlers({
     onDeviceStroke: (device, sent) => adoptHandyStroke(device, sent),
     onDeviceSpeed: (device, sent) => adoptHandySpeed(device, sent),
     deviceButtonsWatched: () => handyButtonsWatched(),
-    onPatternMode: () => onHandyPatternMode(),
+    onPowerButton: (action) => handyPowerButton(action === 'resume' ? 'hamp-resume' : 'hamp-pause'),
+    sessionPaused: () => state.sessionStatus === 'PAUSED',
+    onLog: (entry) => logHandyEvent(entry),
     getAppId: () => resolveApplicationId(safeGet(HANDY_APP_ID_STORAGE_KEY, '') || ''),
     hspOwns: () => Boolean(handyHsp && handyHsp.owns()),
     isSessionActive: () => state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN',
@@ -6447,7 +6550,7 @@ window.downloadSessionTelemetry = (sessionId) => {
         settings: stored.settings,
         devices: stored.devices,
         script: stored.script,
-        trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration }
+        trace: { series: stored.series, events: stored.events, calibration: stored.liveCalibration, handy: stored.handyLog }
     });
     const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
