@@ -49,7 +49,7 @@ export const HRV_DIRECTIONS = ['drop', 'rise'];
 export const HRV_DEFAULTS = Object.freeze({
     hrvEnabled: false,
     hrvWindowSeconds: 30,
-    hrvThresholdPercent: 30,
+    hrvThresholdPercent: 60,
     hrvSustainSeconds: 5,
     hrvBaselineSeconds: 60,
     hrvBaselineMs: 0,
@@ -60,7 +60,7 @@ export const HRV_DEFAULTS = Object.freeze({
     // "Agree unless one is strong" mode only.
     hrvStrongAlonePercent: 150,
     hrvSlightHrPercent: 20,
-    hrvSlightHrvPercent: 40
+    hrvSlightHrvPercent: 90
 });
 
 export const HRV_BOUNDS = Object.freeze({
@@ -322,7 +322,8 @@ export function hrvEdgeDecision(snapshot, { hr, minHr, maxHr, tracker = null, no
             agreeHold: agree.agreeHold,
             hrScore: agree.hrScore,
             hrvScore: agree.hrvScore,
-            effectiveHrv: agree.effectiveHrv
+            effectiveHrv: agree.effectiveHrv,
+            strongAloneMet: agree.strongAloneMet
         };
     }
     const span = Math.max(1, maxHr - minHr);
@@ -374,7 +375,7 @@ function updateAgreeLatch(tracker, cfg, { hr, minHr, maxHr, changePercent, now }
     } else {
         tracker.agreeSince = null;
     }
-    return { hrScore, hrvScore, effectiveHrv, agreeHold: Boolean(tracker.agreeHold) };
+    return { hrScore, hrvScore, effectiveHrv, agreeHold: Boolean(tracker.agreeHold), strongAloneMet: effectiveHrv >= strong };
 }
 
 // Apply the combination to the edge flag. `hrAtCeiling` and `hrReleased`
@@ -400,4 +401,37 @@ export function combineEdge({ combine, hrvMet, signal, agreeHold }, { hrAtCeilin
 
 export function formatRmssd(rmssd) {
     return Number.isFinite(rmssd) ? String(Math.round(rmssd)) : '--';
+}
+
+// What called a new edge, for the screen and the session log. This only
+// describes a decision that was already made; it does not change detection.
+// Returns 'hr', 'hrv' or 'both'.
+export function describeEdgeTrigger({ hr, maxHr, decision } = {}) {
+    const hrAtCeiling = Number.isFinite(hr) && Number.isFinite(maxHr) && hr >= maxHr;
+    if (!decision || typeof decision !== 'object') return 'hr';
+    const combine = decision.combine;
+    if (combine === 'hrv') return 'hrv';
+    if (combine === 'both') return 'both';
+    if (combine === 'agree') {
+        const hold = Boolean(decision.agreeHold);
+        if (hrAtCeiling && hold) return 'both';
+        if (hrAtCeiling) return 'hr';
+        if (!hold) return 'hrv';
+        // Strong alone means HRV passed its strong mark, so HRV called it
+        // even if heart rate had also moved a little.
+        return decision.strongAloneMet ? 'hrv' : 'both';
+    }
+    // either
+    const hrvMet = Boolean(decision.hrvMet);
+    if (hrAtCeiling && hrvMet) return 'both';
+    if (hrAtCeiling) return 'hr';
+    return 'hrv';
+}
+
+export function edgeTriggerLabel(source) {
+    if (source === 'hrv') return 'HRV';
+    if (source === 'both') return 'HR + HRV';
+    if (source === 'manual') return 'Manual';
+    if (source === 'hr') return 'HR';
+    return '';
 }

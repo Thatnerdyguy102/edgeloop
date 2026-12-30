@@ -561,7 +561,7 @@
                 </div>
                 <div class="flex gap-4 text-[11px] font-mono text-slate-200">
                   <span>Primary <span id="hudPrimary" class="text-rose-300 font-bold">0%</span></span>
-                  <span>Secondary <span id="hudSecondary" class="text-purple-300 font-bold">0%</span></span>
+                  <span id="hudSecondaryWrap">Secondary <span id="hudSecondary" class="text-purple-300 font-bold">0%</span></span>
                 </div>
               </div>
               <p id="hudNotice" class="hud-chrome hidden absolute top-20 inset-x-3 text-center text-[11px] font-bold text-rose-100 bg-rose-950/90 border border-rose-700 rounded-lg px-2 py-1 pointer-events-none"></p>
@@ -1091,18 +1091,29 @@
                 <div class="hr-tile-control">
                   <input id="maxHr" type="number" value="140" min="31" max="250" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none focus:border-rose-500" title="Heart rate where you climax with one toy">
                 </div>
+                <span id="liveSessionSingle" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
               </div>
-              <div class="hr-tile">
+              <div class="hr-tile" id="dualMaxTile">
                 <span class="hr-tile-label">Dual max</span>
                 <div class="hr-tile-control">
                   <input id="dualMaxHr" type="number" value="125" min="31" max="250" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none focus:border-purple-500" title="Heart rate where you climax with both toys">
                 </div>
+                <span id="liveSessionDual" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
               </div>
               <div class="hr-tile">
                 <span class="hr-tile-label">Calibrate</span>
                 <div class="hr-tile-control">
                   <button id="calibrateBtn" type="button" aria-pressed="false" class="px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer bg-rose-950/60 hover:bg-rose-900 border-rose-800 text-rose-200">Calibrate</button>
                 </div>
+                <div class="flex items-center justify-center gap-1">
+                  <label for="liveCalibrationToggle" class="text-[8px] font-bold uppercase tracking-wide text-slate-400 cursor-pointer">Live edge</label>
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input id="liveCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Live Edge Calibration">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-teal-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </label>
+                  <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
+                </div>
+                <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">Off by default. Works in nearly any mode, including endless. When on, pausing with the on-screen pause button or a single click of the Handy power button also marks a missed edge and tunes this session's thresholds. It tunes once when you pause, not when you resume. Turning it on turns session logging on; turning it off leaves logging on. Tuned values are only saved for next time when you press Save.</p>
               </div>
               <div id="sessionLengthPanel" class="hr-tile hr-tile-length">
                 <span class="hr-tile-label">Length</span>
@@ -1133,6 +1144,62 @@
                 </div>
               </div>
             </div>
+          <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
+          <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+            <div id="liveCalibrationBody" class="hidden space-y-1 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
+              <div class="hidden" aria-hidden="true">
+                <span id="liveCalibrationHrStart">--</span><span id="liveCalibrationHrNow">--</span>
+                <span id="liveCalibrationHrvStart">--</span><span id="liveCalibrationHrvNow">--</span>
+              </div>
+              <p id="liveCalibrationHrvNote" class="text-[9px] text-slate-500 leading-tight"></p>
+              <div class="flex justify-between gap-2"><span>Calibration presses</span><span id="liveCalibrationCount" class="font-mono text-slate-200">0</span></div>
+              <p id="liveCalibrationState" class="text-[9px] text-slate-400 leading-tight"></p>
+              <p id="liveCalibrationResult" class="text-[9px] text-amber-200 leading-tight" aria-live="polite"></p>
+              <label class="flex items-center justify-between gap-2" for="liveCalibrationEaseInput"><span>Ease intensity when no edge is visible (0-20)</span><input id="liveCalibrationEaseInput" type="number" min="0" max="20" step="1" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg py-0.5 font-mono text-center text-slate-200 outline-none"></label>
+              <div class="flex items-center justify-end gap-1.5 pt-1">
+                <button id="liveCalibrationDownloadBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Download log</button>
+                <button id="liveCalibrationDiscardBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Discard tuning</button>
+                <button id="liveCalibrationSaveBtn" type="button" class="bg-teal-800 hover:bg-teal-700 text-teal-50 font-semibold px-2 py-1 rounded-lg border border-teal-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save tuned as starting</button>
+              </div>
+            </div>
+          </div>
+            <div id="hrvMainControls" class="flex flex-wrap items-stretch gap-1.5">
+              <div class="hr-tile">
+                <span class="hr-tile-label">HRV</span>
+                <div class="hr-tile-control">
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input id="hrvEnabledToggle" type="checkbox" class="sr-only peer" aria-label="HRV Edge Detection">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </label>
+                </div>
+              </div>
+              <div class="hr-tile">
+                <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
+                <div class="hr-tile-control">
+                  <input id="hrvWindowSecondsInput" type="number" min="10" max="120" value="30" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
+                  <span class="text-[10px] text-slate-500">s</span>
+                </div>
+              </div>
+              <div class="hr-tile">
+                <label for="hrvThresholdPercentInput" class="hr-tile-label">HRV change</label>
+                <div class="hr-tile-control">
+                  <input id="hrvThresholdPercentInput" type="number" min="5" max="80" value="60" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
+                  <span class="text-[10px] text-slate-500">%</span>
+                </div>
+                <span id="liveSessionHrv" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
+              </div>
+              <div class="hr-tile" style="flex: 1.6 1 9rem;">
+                <label for="hrvCombineSelect" class="hr-tile-label">Combine with HR</label>
+                <div class="hr-tile-control">
+                  <select id="hrvCombineSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg py-1 text-[10px] text-slate-200 outline-none">
+                    <option value="agree" selected>Agree unless one is strong</option>
+                    <option value="either">HR or HRV</option>
+                    <option value="both">HR and HRV</option>
+                    <option value="hrv">HRV only</option>
+                  </select>
+                </div>
+              </div>
+            </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-3xl sm:text-4xl font-black text-rose-500 font-mono" id="hrDisplay">--</span>
               <span class="text-xs text-slate-400 font-mono">BPM</span>
@@ -1144,6 +1211,7 @@
                 <span class="text-right">
                   <span class="block text-[9px] text-slate-500 uppercase font-semibold">Edges</span>
                   <span id="edgeCount" class="block text-lg font-black text-amber-400 font-mono leading-none">0</span>
+                  <span id="edgeSourceText" class="hidden block text-[9px] font-bold text-amber-200 leading-tight mt-0.5"></span>
                 </span>
                 <span class="text-right">
                   <span class="block text-[9px] text-slate-500 uppercase font-semibold">Pauses</span>
@@ -1202,8 +1270,15 @@
               <div id="strokerBar" class="bg-gradient-to-r from-teal-400 to-rose-500 h-full rounded-full transition-all duration-150" style="width: 0%"></div>
             </div>
           </div>
+          <p id="handySessionStrokeLine" class="text-[10px] text-slate-400">Session stroke (Handy buttons) <span id="handySessionStroke" class="font-mono text-slate-200">Start 0-100% · Now 0-100%</span></p>
 
-          <div class="space-y-1">
+          <div class="flex items-center justify-end">
+            <label class="flex items-center gap-1.5 text-[9px] font-semibold text-slate-400 cursor-pointer">
+              <input id="showSecondaryToggle" type="checkbox" class="accent-purple-500">
+              Show secondary
+            </label>
+          </div>
+          <div id="secondaryChannelPanel" class="space-y-1">
             <div class="flex justify-between text-xs font-semibold">
               <span class="flex items-center gap-1.5 text-slate-300">
                 <span class="w-2 h-2 rounded-full bg-purple-500"></span>
@@ -1242,6 +1317,11 @@
             <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
           </div>
           <input id="intensitySlider" type="range" min="0" max="100" value="50" class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
+          <div id="handySessionPanel" class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span>Session intensity <span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></span>
+            <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
+          </div>
+          <p id="handySessionNote" class="text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</p>
           <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
             <span>50% Gentle</span>
             <span>100% Balanced (Center)</span>
@@ -1259,42 +1339,6 @@
             </label>
           </div>
           <p class="text-[9px] text-slate-500 leading-tight">Strokes stay between these. 0 and 100 leave the pattern alone. A stop is still a stop.</p>
-          <!-- Handy button changes for this session (src/js/app.js renderHandySession). -->
-          <div id="handySessionPanel" class="mt-2 pt-2 border-t border-slate-800 space-y-1 text-[10px] text-slate-400">
-            <div class="flex justify-between gap-2"><span>Intensity</span><span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></div>
-            <div class="flex justify-between gap-2"><span>Stroke (Handy buttons)</span><span id="handySessionStroke" class="font-mono text-slate-200">Start 0-100% · Now 0-100%</span></div>
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <span id="handySessionNote" class="text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</span>
-              <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
-            </div>
-          </div>
-
-          <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
-          <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-            <div class="flex justify-between items-center">
-              <label for="liveCalibrationToggle" class="text-xs font-bold text-slate-200">Live Edge Calibration</label>
-              <label class="relative inline-flex items-center cursor-pointer">
-                <input id="liveCalibrationToggle" type="checkbox" class="sr-only peer">
-                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-teal-600"></div>
-              </label>
-            </div>
-            <p class="text-[9px] text-slate-400 leading-snug">Off by default. Works in nearly any mode, including endless. When on, pausing with the on-screen pause button or a single click of the Handy power button also marks a missed edge and tunes this session's thresholds. It tunes once when you pause, not when you resume. Turning it on turns session logging on; turning it off leaves logging on. Tuned values are only saved for next time when you press Save.</p>
-            <div id="liveCalibrationBody" class="hidden space-y-1 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-              <div class="grid grid-cols-3 gap-1 font-semibold text-slate-500 text-[9px] uppercase"><span></span><span>Starting</span><span>Current</span></div>
-              <div class="grid grid-cols-3 gap-1"><span>HR ceiling</span><span id="liveCalibrationHrStart" class="font-mono text-slate-200">--</span><span id="liveCalibrationHrNow" class="font-mono text-teal-300">--</span></div>
-              <div class="grid grid-cols-3 gap-1"><span>HRV change</span><span id="liveCalibrationHrvStart" class="font-mono text-slate-200">--</span><span id="liveCalibrationHrvNow" class="font-mono text-teal-300">--</span></div>
-              <p id="liveCalibrationHrvNote" class="text-[9px] text-slate-500 leading-tight"></p>
-              <div class="flex justify-between gap-2"><span>Calibration presses</span><span id="liveCalibrationCount" class="font-mono text-slate-200">0</span></div>
-              <p id="liveCalibrationState" class="text-[9px] text-slate-400 leading-tight"></p>
-              <p id="liveCalibrationResult" class="text-[9px] text-amber-200 leading-tight" aria-live="polite"></p>
-              <label class="flex items-center justify-between gap-2" for="liveCalibrationEaseInput"><span>Ease intensity when no edge is visible (0-20)</span><input id="liveCalibrationEaseInput" type="number" min="0" max="20" step="1" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg py-0.5 font-mono text-center text-slate-200 outline-none"></label>
-              <div class="flex items-center justify-end gap-1.5 pt-1">
-                <button id="liveCalibrationDownloadBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Download log</button>
-                <button id="liveCalibrationDiscardBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Discard tuning</button>
-                <button id="liveCalibrationSaveBtn" type="button" class="bg-teal-800 hover:bg-teal-700 text-teal-50 font-semibold px-2 py-1 rounded-lg border border-teal-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save tuned as starting</button>
-              </div>
-            </div>
-          </div>
         </div>
 
         
@@ -1312,7 +1356,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.2</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.3</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1446,6 +1490,7 @@
                 <input id="hwMaxInput" type="number" min="10" max="100" value="100" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
               </div>
             </div>
+            <p class="text-[9px] text-slate-400">Session stroke (Handy buttons) <span id="handySessionStrokeModal" class="font-mono text-teal-300">Start 0-100% · Now 0-100%</span></p>
             <div class="pt-2 mt-1 border-t border-slate-800 space-y-1">
               <div class="flex justify-between items-center gap-2">
                 <label for="handyEndMarginInput" class="text-[9px] text-slate-400 font-semibold">End-Stop Margin % (The Handy only):</label>
@@ -1827,23 +1872,10 @@
           </div>
 
           <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-            <div class="flex justify-between items-center">
-              <label for="hrvEnabledToggle" class="text-xs font-bold text-slate-200">HRV Edge Detection (RMSSD)</label>
-              <label class="relative inline-flex items-center cursor-pointer">
-                <input id="hrvEnabledToggle" type="checkbox" class="sr-only peer">
-                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
-              </label>
-            </div>
+            <p class="text-xs font-bold text-slate-200">HRV Edge Detection (RMSSD)</p>
+            <p class="text-[9px] text-slate-400 leading-snug">HRV on/off, window, change from baseline, and combine with HR are on the main page, under the heart-rate boxes.</p>
             <p class="text-[9px] text-slate-400 leading-snug">Uses the beat-to-beat (RR) intervals from a chest strap. Off: edges are detected from heart rate only, as before. Needs a monitor that sends RR intervals.</p>
             <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-900 text-xs">
-              <div class="space-y-0.5">
-                <label for="hrvWindowSecondsInput" class="text-[8px] text-slate-400 font-semibold block">Window (s):</label>
-                <input id="hrvWindowSecondsInput" type="number" min="10" max="120" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
-              </div>
-              <div class="space-y-0.5">
-                <label for="hrvThresholdPercentInput" class="text-[8px] text-slate-400 font-semibold block">Change From Baseline (%):</label>
-                <input id="hrvThresholdPercentInput" type="number" min="5" max="80" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
-              </div>
               <div class="space-y-0.5">
                 <label for="hrvSustainSecondsInput" class="text-[8px] text-slate-400 font-semibold block">Hold For (s):</label>
                 <input id="hrvSustainSecondsInput" type="number" min="0" max="30" value="5" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
@@ -1859,15 +1891,6 @@
               <div class="space-y-0.5">
                 <label for="hrvWeightInput" class="text-[8px] text-slate-400 font-semibold block">HRV Weight (%):</label>
                 <input id="hrvWeightInput" type="number" min="0" max="100" value="100" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
-              </div>
-              <div class="space-y-0.5">
-                <label for="hrvCombineSelect" class="text-[8px] text-slate-400 font-semibold block">Combine With HR:</label>
-                <select id="hrvCombineSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-slate-200 outline-none">
-                  <option value="agree" selected>Agree unless one is strong</option>
-                  <option value="either">HR or HRV</option>
-                  <option value="both">HR and HRV</option>
-                  <option value="hrv">HRV only</option>
-                </select>
               </div>
               <div class="space-y-0.5">
                 <label for="hrvDirectionSelect" class="text-[8px] text-slate-400 font-semibold block">Signal Direction:</label>
@@ -1888,7 +1911,7 @@
               </div>
               <div class="space-y-0.5">
                 <label for="hrvSlightHrvPercentInput" class="text-[8px] text-slate-400 font-semibold block" title="Agree mode: how far HRV must move toward its normal change to count as a slight shift. 40 = 40% of Change From Baseline.">Slight HRV Shift (% of HRV change):</label>
-                <input id="hrvSlightHrvPercentInput" type="number" min="0" max="100" value="40" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+                <input id="hrvSlightHrvPercentInput" type="number" min="0" max="100" value="90" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
               </div>
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">The three settings above are only used by &quot;Agree unless one is strong&quot;. Heart rate at the ceiling is always an edge. HRV far past its normal change can call an edge alone. Otherwise HRV and heart rate must each have moved at least a little, and together be strong enough. The blended rule must last for Hold For seconds.</p>

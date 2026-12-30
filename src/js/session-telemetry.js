@@ -130,6 +130,7 @@ function cleanPoint(point) {
         primaryOn: flag(src.primaryOn),
         intensity: pct(src.intensity),
         pauseReason: status === 'PAUSED' ? pauseReasonFromSource(src.pauseReason) : '',
+        ...(['hr', 'hrv', 'both', 'manual'].includes(src.edgeSource) ? { edgeSource: src.edgeSource } : {}),
         // Handy button session values and what reached the device.
         ...(src.handy && typeof src.handy === 'object' ? { handy: cleanHandySample(src.handy) } : {}),
         ...(finite(src.hrvChange) && src.liveCalibration !== true ? { hrvChange: Math.round(src.hrvChange * 10) / 10 } : {}),

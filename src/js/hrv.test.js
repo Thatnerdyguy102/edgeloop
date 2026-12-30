@@ -228,7 +228,7 @@ describe('agree unless one is strong', () => {
     const base = { hr: 55, edgeHr: 55, minHr: 55, maxHr: 120, activeMode: 'classic', sessionStatus: 'RUNNING', isEdged: false, orgasmMode: false, ceilingBehaviour: 'crawl', crawlSpeed: 10 };
     const live = (changePercent, extra = {}) => ({
         enabled: true, usable: true, signal: false, changePercent,
-        config: readHrvSettings({ hrvEnabled: true, hrvSustainSeconds: 0, ...extra })
+        config: readHrvSettings({ hrvEnabled: true, hrvSustainSeconds: 0, hrvThresholdPercent: 30, hrvSlightHrvPercent: 40, ...extra })
     });
     const decide = (changePercent, hr, extra = {}, tracker = createHrvTracker(), now = 0) =>
         hrvEdgeDecision(live(changePercent, extra), { hr, minHr: 55, maxHr: 120, tracker, now });
@@ -240,7 +240,8 @@ describe('agree unless one is strong', () => {
         assert.equal(readHrvSettings({}).enabled, false);
         assert.equal(readHrvSettings({}).strongAlonePercent, 150);
         assert.equal(readHrvSettings({}).slightHrPercent, 20);
-        assert.equal(readHrvSettings({}).slightHrvPercent, 40);
+        assert.equal(readHrvSettings({}).slightHrvPercent, 90);
+        assert.equal(readHrvSettings({}).thresholdPercent, 60);
     });
 
     it('HR at the ceiling with no HRV change is an edge', () => {

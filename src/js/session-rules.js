@@ -583,7 +583,8 @@ export function describeCutoffNotice({
     stallGuardEngaged = false,
     primaryPercent,
     secondaryPercent,
-    crawlPercent
+    crawlPercent,
+    hasSecondary = true
 } = {}) {
     if (sessionStatus !== 'RUNNING') return '';
     // Force Orgasm is not a cutoff, and the stall guard raises its own
@@ -593,6 +594,7 @@ export function describeCutoffNotice({
     // still reads as a crawl up to 1.5N.
     const crawlLine = Math.round(clampCrawlPercent(crawlPercent) * 1.5);
     const primary = describeCutoffChannel('PRIMARY', primaryPercent, crawlLine);
+    if (hasSecondary === false) return `CLIMAX LIMIT REACHED: ${primary}`;
     const secondary = describeCutoffChannel('SECONDARY', secondaryPercent, crawlLine);
     return `CLIMAX LIMIT REACHED: ${primary} \u2014 ${secondary}`;
 }

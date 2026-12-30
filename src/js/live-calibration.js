@@ -165,7 +165,7 @@ export function markLiveCalibration(c, input) {
     const hrvBefore = appliedLiveHrv(c, input.hrvThreshold, input.mode);
     const base = {
         type: 'press',
-        source: input.source === 'handy' ? 'handy' : 'screen',
+        source: ['handy', 'pause', 'power-pause'].includes(input.source) ? input.source : 'screen',
         mode: input.mode,
         press: c.presses,
         hr: { status: 'unavailable', value: null, baseline: finite(input.minHr) ? input.minHr : null, before: hrBefore, after: hrBefore },
@@ -338,7 +338,7 @@ export function cleanLiveEvent(raw) {
         type: pick(TYPES, e.type, 'press')
     };
     if (out.type === 'press') {
-        out.source = e.source === 'handy' ? 'handy' : 'screen';
+        out.source = ['handy', 'pause', 'power-pause'].includes(e.source) ? e.source : 'screen';
         out.mode = typeof e.mode === 'string' && /^[a-z]{1,24}$/.test(e.mode) ? e.mode : '';
         out.press = finite(e.press) ? Math.max(0, Math.round(e.press)) : 0;
         out.outcome = pick(OUTCOMES, e.outcome, 'duplicate');

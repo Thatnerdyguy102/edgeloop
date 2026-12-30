@@ -4,6 +4,16 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.3
+
+- **The screen says what triggered the last edge.** Under the edge count it shows HR, HRV, HR + HRV, or Manual. The session log keeps that source on the samples.
+- **Unsaved session values sit under the matching controls.** A tuned single max, dual max, or HRV change appears under that box. Session stroke sits under the primary channel, and session intensity sits under the intensity slider, with the save button.
+- **The HRV settings changed most often are on the main page.** HRV on or off, the window, the change from baseline, and how HRV combines with heart rate are next to the heart-rate boxes. Changing one of them saves it. The other HRV settings stay in Session Setup.
+- **Live edge calibration is a small toggle next to Calibrate.** The long description is behind an i button.
+- **Default HRV detection is less sensitive.** The HRV change from baseline starts at 60% instead of 30%, and the slight HRV shift used when HRV agrees with heart rate starts at 90% of that change instead of 40%. A browser that already saved the old values keeps them until those boxes are changed. Live calibration still only lowers the HRV threshold, when a pause marks a missed edge. It does not raise the threshold after a false edge.
+- **Secondary channel stays out of the way when no secondary device is connected.** The secondary gauge, the video HUD secondary readout, Dual max, and the player secondary control are hidden unless a secondary device is connected. Show secondary brings them back so they can be set ahead of time. The climax banner names only the primary channel when no secondary is connected. Prostate Milker and Ultimate Milker still change the primary stroker, so they stay available.
+- **A pause from the Handy power button is logged as a power-button pause** in the live calibration log, instead of as a screen press.
+
 ## 1.1.4.33-fork.2
 
 - **Normal Handy sessions use the newer connection for stroke control.** The session travel envelope is the global window, and the pattern stroke is sent separately inside that window. The Handy up and down buttons change that global window, and the pattern stroke keeps changing inside it.

@@ -267,7 +267,7 @@ export const advancedSettings = {
     // edge detection is the original heart-rate-only logic.
     hrvEnabled: false,
     hrvWindowSeconds: 30,
-    hrvThresholdPercent: 30,
+    hrvThresholdPercent: 60,
     hrvSustainSeconds: 5,
     hrvBaselineSeconds: 60,
     // 0 = learn the baseline automatically at the start of each session.
@@ -278,7 +278,7 @@ export const advancedSettings = {
     hrvDirection: 'drop',
     hrvStrongAlonePercent: 150,
     hrvSlightHrPercent: 20,
-    hrvSlightHrvPercent: 40,
+    hrvSlightHrvPercent: 90,
     // Intensity slider points removed when a live calibration press finds no
     // visible edge. 0 turns the ease off.
     liveCalibrationEase: 5,

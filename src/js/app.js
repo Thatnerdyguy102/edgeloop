@@ -82,6 +82,8 @@ import {
     pushRrIntervals,
     updateHrvState,
     hrvEdgeDecision,
+    describeEdgeTrigger,
+    edgeTriggerLabel,
     formatRmssd,
     clampHrvWindowSeconds,
     clampHrvThresholdPercent,
@@ -589,8 +591,18 @@ function paintEdgedButton() {
                     : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
 }
 
-function commitEdge({ countNnn = true } = {}) {
+function showEdgeSource(source) {
+    state.lastEdgeSource = source || '';
+    const el = document.getElementById('edgeSourceText');
+    if (!el) return;
+    const label = edgeTriggerLabel(source);
+    el.textContent = label ? `Last edge: ${label}` : '';
+    el.classList.toggle('hidden', !label);
+}
+
+function commitEdge({ countNnn = true, source = '' } = {}) {
     state.edges += 1;
+    if (source) showEdgeSource(source);
     const edgeEl = document.getElementById('edgeCount');
     if (edgeEl) edgeEl.textContent = state.edges;
     reverseIntifaceRotation('edge');
@@ -606,7 +618,7 @@ function countManualEdge() {
     const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
     if (!live || state.settleSecondsLeft > 0 || state.isEdged) return;
     state.isEdged = true;
-    commitEdge({ countNnn: false });
+    commitEdge({ countNnn: false, source: 'manual' });
     if (state.gameMode === 'nnn') noteNnnEdge();
     syncTelemetry();
 }
@@ -861,6 +873,7 @@ function renderPlayerHardwareNotice() {
 }
 
 function checkReadiness() {
+    renderSecondaryVisibility();
     if (!playPauseBtn) {
         renderPlayerHardwareNotice();
         return;
@@ -1186,6 +1199,7 @@ function baseWorkingCeiling(minHr, typedMaxHr) {
 // Engine Calculation Loop
 function updateEngine() {
     if (isRemotePage) return;
+    renderSecondaryVisibility();
 
     const limits = readHrLimits();
     const min = limits.minHr;
@@ -1395,7 +1409,9 @@ function updateEngine() {
     const phaseEl = document.getElementById('playerPhase');
     if (phaseEl && state.activeMode === 'script' && result.script) phaseEl.textContent = describeScriptPhase(result.script);
 
-    if (result.newEdgeTriggered && !(state.settleSecondsLeft > 0)) commitEdge();
+    if (result.newEdgeTriggered && !(state.settleSecondsLeft > 0)) {
+        commitEdge({ source: describeEdgeTrigger({ hr: sensorHr, maxHr: max, decision: hrvDecision }) });
+    }
 
     state.isEdged = result.isEdged;
     state.strokerSpeed = result.primaryPercent;
@@ -1428,7 +1444,8 @@ function updateEngine() {
             stallGuardEngaged: state.stallGuardEngaged,
             primaryPercent: result.primaryPercent,
             secondaryPercent: result.secondaryPercent,
-            crawlPercent: clampCrawlPercent(advancedSettings.crawlPercent)
+            crawlPercent: clampCrawlPercent(advancedSettings.crawlPercent),
+            hasSecondary: stimulationRoles().hasSecondary
         });
         cutoffEl.textContent = cutoffText;
         cutoffEl.classList.toggle('hidden', !cutoffText);
@@ -1835,6 +1852,7 @@ function resetSessionCounters() {
     state.durationMaxSeconds = 0;
     state.durationFixed = false;
     state.edges = 0;
+    showEdgeSource('');
     state.pauses = 0;
     state.peakHr = Number.isFinite(state.hrCurrent) ? state.hrCurrent : 70;
     state.isEdged = false;
@@ -2130,6 +2148,7 @@ function sessionLogFields(now = Date.now()) {
         expand: Math.round((Number(state.scriptExpand) || 1) * 100),
         climax: Math.round((Number(state.scriptClimax) || 0) * 100),
         ceiling: state.effectiveMaxHr,
+        ...(state.lastEdgeSource ? { edgeSource: state.lastEdgeSource } : {}),
         primaryOn: primaryStrokeLive(),
         intensity: state.intensityValue,
         pauseReason: paused ? state.pauseReason : '',
@@ -3070,6 +3089,8 @@ function renderLiveCalibration() {
     const toggle = document.getElementById('liveCalibrationToggle');
     if (toggle && toggle.checked !== c.enabled) toggle.checked = c.enabled;
     document.getElementById('liveCalibrationBody')?.classList.toggle('hidden', !show);
+    panel.classList.toggle('hidden', !show);
+    paintLiveSessionValues();
     if (!show) return;
 
     const v = liveThresholdValues();
@@ -3101,12 +3122,13 @@ function renderLiveCalibration() {
     } else if (!c.enabled) {
         stateText = 'Off: the starting thresholds are in use. The values shown can still be saved.';
     } else {
-        stateText = 'On: the Handy action button and the on-screen Edged button mark a missed edge. The session keeps running.'
+        stateText = 'On: pausing with the on-screen pause button or the Handy power button marks a missed edge and tunes this session.'
             + (dirty ? ' Tuned thresholds apply only to this session until you save them.' : '');
     }
     set('liveCalibrationState', stateText);
     set('liveCalibrationResult', liveCalibrationMessage);
     set('liveCalibrationCount', String(c.presses));
+    paintLiveSessionValues();
     const save = document.getElementById('liveCalibrationSaveBtn');
     const discard = document.getElementById('liveCalibrationDiscardBtn');
     if (save) save.disabled = !dirty;
@@ -7554,7 +7576,10 @@ function renderHandySession() {
     if (iEl) iEl.textContent = `Start ${start} (${intensityLabel(start)}) · Now ${now} (${intensityLabel(now)})`;
     const st = handySession.startStroke;
     const cur = currentStroke(handySession);
-    if (sEl) sEl.textContent = `Start ${Math.round(st.min)}-${Math.round(st.max)}% · Now ${Math.round(cur.min)}-${Math.round(cur.max)}%`;
+    const strokeText = `Start ${Math.round(st.min)}-${Math.round(st.max)}% · Now ${Math.round(cur.min)}-${Math.round(cur.max)}%`;
+    if (sEl) sEl.textContent = strokeText;
+    const modalStroke = document.getElementById('handySessionStrokeModal');
+    if (modalStroke) modalStroke.textContent = strokeText;
     paintSessionIntensity(now);
     const dirty = intensityChanged(handySession) || strokeChanged(handySession);
     if (btn) btn.disabled = !dirty || isRemotePage;
@@ -7592,3 +7617,89 @@ function saveHandySessionValues() {
 
 document.getElementById('handySessionSaveBtn')?.addEventListener('click', () => saveHandySessionValues());
 renderHandySession();
+
+
+document.getElementById('liveCalibrationInfoBtn')?.addEventListener('click', () => {
+    const info = document.getElementById('liveCalibrationInfo');
+    const btn = document.getElementById('liveCalibrationInfoBtn');
+    if (!info || !btn) return;
+    const open = info.classList.contains('hidden');
+    info.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+function saveMainHrvControls() {
+    saveHrvSettingsUi();
+    persistSettings();
+    loadHrvSettingsUi();
+    if (!isRemotePage) updateEngine();
+}
+for (const id of ['hrvEnabledToggle', 'hrvWindowSecondsInput', 'hrvThresholdPercentInput', 'hrvCombineSelect']) {
+    document.getElementById(id)?.addEventListener('change', saveMainHrvControls);
+}
+
+function paintLiveSessionValues() {
+    const c = liveCalibration;
+    const { base, ctx } = currentLiveContext();
+    const showFor = (target) => {
+        const drop = c.hrDrop[target] || 0;
+        const start = Number.isFinite(c.startHr[target]) ? c.startHr[target] : (target === 'dual' ? base.dualMaxHr : base.maxHr);
+        const ceiling = target === 'dual' ? base.dualMaxHr : base.maxHr;
+        const current = drop
+            ? Math.min(ceiling, Math.max(liveHrFloor(ctx.minHr, ceiling), Math.round((ceiling - drop) * 10) / 10))
+            : ceiling;
+        return { start, current, changed: drop > 0 && current !== start };
+    };
+    const paint = (id, info) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (!info.changed) {
+            el.textContent = '';
+            el.classList.add('hidden');
+            return;
+        }
+        el.textContent = `Session ${info.current}`;
+        el.classList.remove('hidden');
+    };
+    paint('liveSessionSingle', showFor('single'));
+    paint('liveSessionDual', showFor('dual'));
+    const hrv = document.getElementById('liveSessionHrv');
+    if (hrv) {
+        const start = Number.isFinite(c.startHrv) ? c.startHrv : ctx.hrvThreshold;
+        const current = tunedHrv(c, ctx.hrvThreshold);
+        if (c.hrvDrop > 0 && current !== start) {
+            hrv.textContent = `Session ${Math.round(current * 10) / 10}%`;
+            hrv.classList.remove('hidden');
+        } else {
+            hrv.textContent = '';
+            hrv.classList.add('hidden');
+        }
+    }
+}
+
+const SHOW_SECONDARY_KEY = 'edgeloopShowSecondary';
+function showSecondaryWanted() {
+    try { return localStorage.getItem(SHOW_SECONDARY_KEY) === '1'; } catch { return false; }
+}
+function renderSecondaryVisibility() {
+    const connected = stimulationRoles().hasSecondary;
+    const show = connected || showSecondaryWanted();
+    const toggle = document.getElementById('showSecondaryToggle');
+    if (toggle) {
+        toggle.checked = showSecondaryWanted();
+        const row = toggle.closest('label');
+        if (row) row.classList.toggle('hidden', connected);
+    }
+    for (const id of ['secondaryChannelPanel', 'hudSecondaryWrap', 'dualMaxTile', 'playerSecondaryConfigBtn']) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.classList.toggle('hidden', !show);
+        el.style.display = show ? '' : 'none';
+    }
+    if (!show) document.getElementById('playerSecondaryConfig')?.classList.add('hidden');
+}
+document.getElementById('showSecondaryToggle')?.addEventListener('change', (event) => {
+    try { localStorage.setItem(SHOW_SECONDARY_KEY, event.target.checked ? '1' : '0'); } catch {}
+    renderSecondaryVisibility();
+});
+renderSecondaryVisibility();
