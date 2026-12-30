@@ -41,18 +41,17 @@
       max-width: 100%;
       min-width: 0;
     }
-    /* Devices are one row across the page, on the main screen and on the
-       Player. On a narrow window the row scrolls instead of wrapping. */
+    /* Devices share the row, and wrap onto the next line when the page is narrow. */
     #deviceCardGrid {
       display: flex;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       gap: 0.375rem;
       width: 100%;
-      overflow-x: auto;
+      overflow-x: visible;
     }
     #deviceCardGrid > button {
-      flex: 1 1 0;
-      min-width: 7.5rem;
+      flex: 1 1 8.5rem;
+      min-width: 8.5rem;
     }
     /* The picture and the file panel share the row while Player is open.
        Closing Player hides that row. Play Style and Session Endgame then
@@ -329,7 +328,7 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       }
       #deviceCardGrid > button {
-        min-width: 0;
+        min-width: 8.5rem;
       }
     }
     #playerStage[data-theater="on"] {
@@ -1301,19 +1300,39 @@
             </div>
           </div>
 
-          <!-- Voice / Mindgame Prompts -->
-          <div id="mindgameContainer" class="hidden bg-slate-950 p-2 rounded-xl border border-slate-800/80 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0 flex-1">
-              <span class="text-purple-400 text-xs shrink-0">💬</span>
-              <span id="mindgamePromptText" class="text-[11px] text-slate-300 font-medium truncate italic">"Calm and steady. Breathe."</span>
-            </div>
-            <span class="text-[9px] text-slate-500 font-mono shrink-0">Voice Active</span>
-          </div>
         </div>
 
         <!-- Output Channel Gauges -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
-          <div class="space-y-1">
+          <div id="intensityBlock" class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                <span class="text-amber-400">⚡</span> Stimulation Intensity
+              </span>
+              <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
+            </div>
+            <input id="intensitySlider" type="range" min="0" max="100" value="50" title="Real-time stimulation multiplier. Left is a lighter tease, right is more power. Heart-rate thresholds stay the same." class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
+            <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
+              <span>50% Gentle</span>
+              <span>100% Balanced</span>
+              <span>150% Intense</span>
+            </div>
+            <div id="handySessionPanel" class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span>Session <span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></span>
+              <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-0.5 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
+            </div>
+            <p id="handySessionNote" class="hidden text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</p>
+            <div class="flex items-center gap-3 text-[10px] text-slate-400" title="Strokes stay between these. 0 and 100 leave the pattern alone. A stop is still a stop.">
+              <label class="flex items-center gap-1.5" for="speedSlowestInput">Slowest
+                <input id="speedSlowestInput" type="number" min="0" max="100" step="1" value="0" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-emerald-500">
+              </label>
+              <label class="flex items-center gap-1.5" for="speedFastestInput">Fastest
+                <input id="speedFastestInput" type="number" min="0" max="100" step="1" value="100" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-rose-500">
+              </label>
+            </div>
+          </div>
+
+          <div class="space-y-1 pt-1 border-t border-slate-800">
             <div class="flex justify-between text-xs font-semibold">
               <span class="flex items-center gap-1.5 text-slate-300">
                 <span class="w-2 h-2 rounded-full bg-rose-500"></span>
@@ -1343,34 +1362,15 @@
             </div>
           </div>
 
-
-          <div id="intensityBlock" class="pt-1 border-t border-slate-800 space-y-1">
-            <div class="flex justify-between items-center text-xs">
-              <span class="font-bold text-slate-200 flex items-center gap-1.5">
-                <span class="text-amber-400">⚡</span> Stimulation Intensity
-              </span>
-              <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
+          <!-- Voice / Mindgame Prompts -->
+          <div id="mindgameContainer" class="hidden bg-slate-950 p-2 rounded-xl border border-slate-800/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              <span class="text-purple-400 text-xs shrink-0">💬</span>
+              <span id="mindgamePromptText" class="text-[11px] text-slate-300 font-medium truncate italic">"Calm and steady. Breathe."</span>
             </div>
-            <input id="intensitySlider" type="range" min="0" max="100" value="50" title="Real-time stimulation multiplier. Left is a lighter tease, right is more power. Heart-rate thresholds stay the same." class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
-            <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
-              <span>50% Gentle</span>
-              <span>100% Balanced</span>
-              <span>150% Intense</span>
-            </div>
-            <div id="handySessionPanel" class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span>Session <span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></span>
-              <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-0.5 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
-            </div>
-            <p id="handySessionNote" class="hidden text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</p>
-            <div class="flex items-center gap-3 text-[10px] text-slate-400" title="Strokes stay between these. 0 and 100 leave the pattern alone. A stop is still a stop.">
-              <label class="flex items-center gap-1.5" for="speedSlowestInput">Slowest
-                <input id="speedSlowestInput" type="number" min="0" max="100" step="1" value="0" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-emerald-500">
-              </label>
-              <label class="flex items-center gap-1.5" for="speedFastestInput">Fastest
-                <input id="speedFastestInput" type="number" min="0" max="100" step="1" value="100" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-rose-500">
-              </label>
-            </div>
+            <span class="text-[9px] text-slate-500 font-mono shrink-0">Voice Active</span>
           </div>
+
 
           <!-- Filled by app.js with what the engine really sent each channel on
                this tick (describeCutoffNotice); empty while there is nothing
@@ -1406,7 +1406,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.13</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.14</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1975,10 +1975,20 @@
             <div class="flex items-center justify-between">
               <div>
                 <label class="text-xs font-bold text-slate-200 block">Speak the cues</label>
-                <p class="text-[9px] text-slate-400 leading-snug">The lines always show on the dashboard. Speech stays off until you turn it on. An installed browser voice, such as Kokoro, shows up in the list.</p>
+                <p class="text-[9px] text-slate-400 leading-snug">Speech stays off until you turn it on. An installed browser voice, such as Kokoro, shows up in the list.</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="paramVoiceToggle" type="checkbox" class="sr-only peer">
+                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
+            <div class="flex items-center justify-between pt-1 border-t border-slate-900">
+              <div>
+                <label class="text-xs font-bold text-slate-200 block" for="voiceLinesToggle">Show voice lines</label>
+                <p class="text-[9px] text-slate-400 leading-snug">The caption under the stroker readouts. Turn it off to hide that row.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="voiceLinesToggle" type="checkbox" class="sr-only peer" checked>
                 <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
               </label>
             </div>

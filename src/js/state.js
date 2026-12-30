@@ -258,6 +258,7 @@ export const advancedSettings = {
     decayBpm: 2,
     decayFloor: 105,
     voiceEnabled: false,
+    voiceLinesShown: true,
     voiceURI: '',
     voiceCues: {},
     voiceEncourageSeconds: 45,

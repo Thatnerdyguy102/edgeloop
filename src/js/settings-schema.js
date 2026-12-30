@@ -235,6 +235,7 @@ export const SETTING_SANITIZERS = {
     decayFloor: wholeNumber('decayFloor', 80, 130),
 
     voiceEnabled: boolean('voiceEnabled'),
+    voiceLinesShown: boolean('voiceLinesShown'),
     voiceURI: (value) => (typeof value === 'string' ? value.slice(0, 200) : SETTING_DEFAULTS.voiceURI),
     voiceCues: (value) => mergeVoiceCues(value),
     voiceEncourageSeconds: (value) => clampEncourageSeconds(value),

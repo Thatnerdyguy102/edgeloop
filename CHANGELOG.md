@@ -4,6 +4,14 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.14
+
+- **Handy battery percentage can reach the status card.** The battery update was attached to the VacuGlide connection instead of the Handy connection, so a reported charge never appeared.
+- **Device cards wrap instead of scrolling sideways.** Intiface, VacuGlide, and TCode stay hidden while disconnected. Add a device shows them when you want to connect one.
+- **The voice caption can be hidden.** Audio settings has Show voice lines. It stays on unless you turn it off.
+- **The voice caption sits under the stroker readouts.**
+- **Intensity slider sits above the stroker readouts.** It is closer to the heart-rate graph, so the stroker telemetry is what drops off the bottom first.
+
 ## 1.1.4.33-fork.13
 
 - **Handy left and right speed buttons move intensity by 10%.** Each detected increase raises the intensity slider by 10, and each detected decrease lowers it by 10, whether the device was already slow or fast.

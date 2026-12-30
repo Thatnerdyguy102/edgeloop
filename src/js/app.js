@@ -193,6 +193,7 @@ import {
     speakNow,
     speakPrompt,
     setMindgamePrompt,
+    setVoiceLinesShown,
     startMicMonitor,
     stopMicMonitor,
     sampleMicLevel,
@@ -804,9 +805,20 @@ function layoutDeviceCards() {
     const hint = document.getElementById('deviceNeedHint');
     const more = document.getElementById('deviceMoreBtn');
     if (hint) hint.classList.toggle('hidden', paired);
-    if (more) more.classList.add('hidden');
+    const optional = ['Intiface', 'Vacuglide', 'TCode'];
+    let hiddenOptional = 0;
     for (const type of DEVICE_CARD_TYPES) {
-        document.getElementById(`card${type}`)?.classList.remove('hidden');
+        const card = document.getElementById(`card${type}`);
+        if (!card) continue;
+        const link = card.dataset.link || 'disconnected';
+        const unused = optional.includes(type) && link === 'disconnected' && !deviceCardsExpanded;
+        card.classList.toggle('hidden', unused);
+        if (unused) hiddenOptional += 1;
+    }
+    if (more) {
+        const showMore = hiddenOptional > 0 || deviceCardsExpanded;
+        more.classList.toggle('hidden', !showMore);
+        more.textContent = deviceCardsExpanded ? 'Hide extra devices' : 'Add a device';
     }
 }
 
@@ -4686,11 +4698,6 @@ setVacuglideHandlers({
         renderVacuglideValves();
         triggerDisconnectAlert(reason || 'The VacuGlide went offline.', 'vacuglideLink');
     },
-    onBattery: (level) => {
-        if (!handyConnected) return;
-        state.handyBattery = level;
-        setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
-    },
     onNotice: (message) => {
         if (!isVacuglideConnected() || !message) return;
         setVacuglideStatus(message, 'busy');
@@ -5077,6 +5084,9 @@ function syncParamsUI() {
     const voiceToggle = document.getElementById('paramVoiceToggle');
     const micToggle = document.getElementById('paramMicToggle');
     if (voiceToggle) voiceToggle.checked = Boolean(advancedSettings.voiceEnabled);
+    const linesToggle = document.getElementById('voiceLinesToggle');
+    if (linesToggle) linesToggle.checked = advancedSettings.voiceLinesShown !== false;
+    setVoiceLinesShown(advancedSettings.voiceLinesShown !== false);
     if (micToggle) micToggle.checked = Boolean(advancedSettings.micEnabled);
     const gateInput = document.getElementById('micGateInput');
     const gateValue = document.getElementById('micGateValue');
@@ -5516,6 +5526,8 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     advancedSettings.warmupMinutes = Number.isFinite(warmupParsed) ? warmupParsed : 5;
     advancedSettings.warmupEnabled = document.getElementById('warmupToggle')?.checked === true && advancedSettings.warmupMinutes > 0;
     advancedSettings.voiceEnabled = document.getElementById('paramVoiceToggle')?.checked ?? false;
+    advancedSettings.voiceLinesShown = document.getElementById('voiceLinesToggle')?.checked !== false;
+    setVoiceLinesShown(advancedSettings.voiceLinesShown);
     advancedSettings.voiceURI = document.getElementById('paramVoiceSelect')?.value || '';
     const voiceForm = currentVoiceCues();
     advancedSettings.voiceCues = voiceForm.cues;
@@ -6098,6 +6110,11 @@ function handyButtonsWatched() {
 }
 
 setHandyHandlers({
+    onBattery: (level) => {
+        if (!handyConnected) return;
+        state.handyBattery = level;
+        setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
+    },
     onDeviceStroke: (device, sent) => adoptHandyStroke(device, sent),
     onDeviceSpeed: (device, sent) => adoptHandySpeed(device, sent),
     deviceButtonsWatched: () => handyButtonsWatched(),
@@ -7665,6 +7682,7 @@ renderLearningStatus();
 syncParamsUI();
 // A persisted mic setting waits for a tap (browser gesture rule).
 if (advancedSettings.micEnabled && !isRemotePage) showMicReenable(true);
+setVoiceLinesShown(advancedSettings.voiceLinesShown !== false);
 if (advancedSettings.voiceEnabled) paintIdlePrompt();
 watchChartResize(document.getElementById('hrChart'), redrawChart);
 if (isRemotePage && remoteRoom) {
@@ -7939,3 +7957,5 @@ function renderHrvSettingsVisibility() {
         setup.style.display = on ? '' : 'none';
     }
 }
+
+layoutDeviceCards();

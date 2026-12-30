@@ -453,7 +453,7 @@ describe('player markup', () => {
 
     it('puts devices in one row, play and stop on the picture, and the climax times with morphing', () => {
         assert.match(html, /#deviceCardGrid\s*\{[^}]*display:\s*flex/);
-        assert.match(html, /#deviceCardGrid\s*\{[^}]*flex-wrap:\s*nowrap/);
+        assert.match(html, /#deviceCardGrid\s*\{[^}]*flex-wrap:\s*wrap/);
         assert.match(html, /#sessionResetBtn,\s*\n\s*#pipBtn\s*\{[^}]*display:\s*none\s*!important/);
         const device = html.indexOf('id="deviceBar"');
         const player = html.indexOf('id="playerSection"');

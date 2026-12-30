@@ -210,7 +210,8 @@ const handlers = {
     hspOwns: null,
     onPowerButton: null,
     sessionPaused: null,
-    onLog: null
+    onLog: null,
+    onBattery: null
 };
 
 // app.js installs UI callbacks here:
@@ -225,7 +226,8 @@ const handlers = {
 //   onPowerButton(action)        -> 'pause' (the power button stopped the motion) or 'resume' (it started it again)
 //   sessionPaused()              -> true while the session is PAUSED
 //   onLog(entry)                 -> a diagnostic entry for the local session log
-export function setHandyHandlers({ onError, onOffline, onStopUnconfirmed, onNotice, isSessionActive, onDeviceStroke, onDeviceSpeed, deviceButtonsWatched, onPatternMode, getAppId, hspOwns, onPowerButton, sessionPaused, onLog } = {}) {
+export function setHandyHandlers({ onError, onOffline, onStopUnconfirmed, onNotice, isSessionActive, onDeviceStroke, onDeviceSpeed, deviceButtonsWatched, onPatternMode, getAppId, hspOwns, onPowerButton, sessionPaused, onLog, onBattery } = {}) {
+    if (onBattery !== undefined) handlers.onBattery = onBattery;
     if (onPowerButton !== undefined) handlers.onPowerButton = onPowerButton;
     if (sessionPaused !== undefined) handlers.sessionPaused = sessionPaused;
     if (onLog !== undefined) handlers.onLog = onLog;

@@ -114,11 +114,17 @@ export function cancelSpeech() {
     } catch (e) { /* nothing to cancel */ }
 }
 
+let voiceLinesShown = true;
+
+export function setVoiceLinesShown(on) {
+    voiceLinesShown = on !== false;
+}
+
 export function setMindgamePrompt(text, visible) {
     const box = document.getElementById('mindgameContainer');
     const el = document.getElementById('mindgamePromptText');
     if (el && text) el.textContent = `"${text}"`;
-    if (box) box.classList.toggle('hidden', !visible);
+    if (box) box.classList.toggle('hidden', !visible || !voiceLinesShown);
 }
 
 // What we ask the browser to capture. The browser's OWN defaults are the
