@@ -66,7 +66,7 @@ export function watchChartResize(canvas, redraw) {
     return () => {};
 }
 
-export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr) {
+export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr, hrvHistory) {
     if (!canvas) return;
     const box = fitCanvas(canvas);
     if (!box) return;
@@ -124,6 +124,33 @@ export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr) {
         const y = scaleY(Number.isFinite(val) ? val : lo);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // HRV (RMSSD, ms) on its own vertical scale, same time axis.
+    const hrv = Array.isArray(hrvHistory) ? hrvHistory.slice(-CHART_SAMPLES) : [];
+    const finiteHrv = hrv.filter((v) => Number.isFinite(v));
+    if (finiteHrv.length < 2) return;
+    const hrvLo = Math.min(...finiteHrv);
+    const hrvHi = Math.max(...finiteHrv);
+    const span = Math.max(8, hrvHi - hrvLo);
+    const pad = span * 0.15;
+    const scaleHrv = (val) => height - ((val - (hrvLo - pad)) / (span + pad * 2)) * height;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#2dd4bf';
+    ctx.beginPath();
+    const hrvOffset = CHART_SAMPLES - hrv.length;
+    let started = false;
+    hrv.forEach((val, i) => {
+        if (!Number.isFinite(val)) {
+            started = false;
+            return;
+        }
+        const x = (hrvOffset + i) * step;
+        const y = scaleHrv(val);
+        if (!started) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        started = true;
     });
     ctx.stroke();
 }

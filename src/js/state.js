@@ -107,6 +107,7 @@ export const state = {
     stallGuardEngaged: false,
     intensityValue: 50,
     history: [],
+    hrvHistory: [],
     bleBattery: null,
     handyBattery: null,
     intifaceBattery: null,

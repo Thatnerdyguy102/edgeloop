@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.5
+
+- **Edged makes a smaller live-calibration adjustment than pause.** When live calibration is on, the on-screen Edged button tunes this session's thresholds by half the pause step. It still does not pause the session.
+- **HRV settings hide when HRV is off.** The HRV toggle sits with the heart-rate boxes. The window, change, and combine settings, and the advanced HRV settings, appear only while HRV is on.
+- **Show secondary is a switch on the primary channel row.** It no longer takes a row of its own when the secondary channel is hidden.
+- **HRV is drawn on the heart-rate graph.** The teal line is RMSSD, scaled to its own range so a rise or drop is visible next to heart rate.
+
 ## 1.1.4.33-fork.4
 
 - **Resume after a pause starts in the edge slowdown.** The on-screen resume button and the Handy power button bring the session back at the edge crawl for a few seconds, even if heart rate and HRV are below the limits. After that, the normal release speeds it up only if the sensors are still far from the edge. If the edge setting is Full Stop, this resume uses the crawl instead of stopping.

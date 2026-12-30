@@ -1100,6 +1100,15 @@
                 </div>
                 <span id="liveSessionDual" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
               </div>
+              <div class="hr-tile" id="hrvToggleTile">
+                <span class="hr-tile-label">HRV</span>
+                <div class="hr-tile-control">
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input id="hrvEnabledToggle" type="checkbox" class="sr-only peer" aria-label="HRV Edge Detection">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </label>
+                </div>
+              </div>
               <div class="hr-tile">
                 <span class="hr-tile-label">Calibrate</span>
                 <div class="hr-tile-control">
@@ -1163,16 +1172,7 @@
               </div>
             </div>
           </div>
-            <div id="hrvMainControls" class="flex flex-wrap items-stretch gap-1.5">
-              <div class="hr-tile">
-                <span class="hr-tile-label">HRV</span>
-                <div class="hr-tile-control">
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input id="hrvEnabledToggle" type="checkbox" class="sr-only peer" aria-label="HRV Edge Detection">
-                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
-                  </label>
-                </div>
-              </div>
+            <div id="hrvMainControls" class="hidden flex flex-wrap items-stretch gap-1.5">
               <div class="hr-tile">
                 <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
                 <div class="hr-tile-control">
@@ -1238,6 +1238,10 @@
           <!-- 60-Second Real-Time Canvas -->
           <div class="relative">
             <canvas id="hrChart" class="block w-full h-20 sm:h-24 bg-slate-950 rounded-xl border border-slate-800/80"></canvas>
+            <div class="absolute top-1 right-2 flex gap-2 text-[8px] font-bold pointer-events-none">
+              <span class="text-rose-400">HR</span>
+              <span class="text-teal-300">HRV</span>
+            </div>
             <div id="staleAlert" class="absolute inset-0 bg-slate-950/85 backdrop-blur-[1px] rounded-xl flex items-center justify-center text-center px-3 text-xs font-bold text-rose-400 hidden">
               <span id="staleAlertText">WATCHDOG: NO HEART-RATE READING, MOTORS HALTED</span>
             </div>
@@ -1262,6 +1266,13 @@
                 Primary Channel (Strokers / Machines)
               </span>
               <div class="flex items-center gap-1.5 font-mono">
+                <label id="showSecondaryToggleWrap" class="flex items-center gap-1 text-[9px] font-semibold text-slate-400 cursor-pointer">
+                  <span>Secondary</span>
+                  <span class="relative inline-flex items-center">
+                    <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </span>
+                </label>
                 <span id="strokeRangeBadge" class="text-[9px] text-teal-400 bg-teal-950/60 px-1.5 py-0.2 rounded border border-teal-800">Zone: 0-100%</span>
                 <span id="strokerVal" class="text-rose-400 font-bold">0%</span>
               </div>
@@ -1272,12 +1283,6 @@
           </div>
           <p id="handySessionStrokeLine" class="text-[10px] text-slate-400">Session stroke (Handy buttons) <span id="handySessionStroke" class="font-mono text-slate-200">Start 0-100% · Now 0-100%</span></p>
 
-          <div class="flex items-center justify-end">
-            <label class="flex items-center gap-1.5 text-[9px] font-semibold text-slate-400 cursor-pointer">
-              <input id="showSecondaryToggle" type="checkbox" class="accent-purple-500">
-              Show secondary
-            </label>
-          </div>
           <div id="secondaryChannelPanel" class="space-y-1">
             <div class="flex justify-between text-xs font-semibold">
               <span class="flex items-center gap-1.5 text-slate-300">
@@ -1356,7 +1361,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.4</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.5</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1871,7 +1876,7 @@
             </div>
           </div>
 
-          <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+          <div id="hrvSetupBlock" class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
             <p class="text-xs font-bold text-slate-200">HRV Edge Detection (RMSSD)</p>
             <p class="text-[9px] text-slate-400 leading-snug">HRV on/off, window, change from baseline, and combine with HR are on the main page, under the heart-rate boxes.</p>
             <p class="text-[9px] text-slate-400 leading-snug">Uses the beat-to-beat (RR) intervals from a chest strap. Off: edges are detected from heart rate only, as before. Needs a monitor that sends RR intervals.</p>

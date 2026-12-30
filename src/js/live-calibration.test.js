@@ -61,7 +61,7 @@ describe('live calibration toggle', () => {
         const start = app.indexOf("document.getElementById('edgedBtn')?.addEventListener('click'");
         assert.ok(start >= 0);
         const press = app.slice(start, start + 900);
-        assert.doesNotMatch(press, /markLiveEdge/);
+        assert.match(press, /markLiveEdge\('edged'\)/);
         assert.match(press, /state\.activeMode === 'calibrate'/);
         assert.match(press, /countManualEdge\(\)/);
         assert.doesNotMatch(press, /pauseSession\(null, 'edged'\)/);

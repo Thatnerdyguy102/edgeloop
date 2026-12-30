@@ -142,11 +142,11 @@ function median(values) {
 
 // Move halfway toward the reading on the first press, with a cap. Each later
 // press in the same session is smaller.
-function lowerThreshold(current, observed, floor, presses, maxStep) {
+function lowerThreshold(current, observed, floor, presses, maxStep, scale = 1) {
     const limit = Math.max(floor, observed);
     if (!(current > limit)) return current;
     const decay = 1 / (1 + presses * 0.5);
-    let amount = Math.min((current - limit) * 0.5, maxStep) * decay;
+    let amount = Math.min((current - limit) * 0.5, maxStep) * decay * scale;
     amount = r1(amount);
     if (amount <= 0) amount = Math.min(0.1, r1(current - limit));
     const next = r1(Math.max(limit, current - amount));
@@ -158,6 +158,7 @@ function lowerThreshold(current, observed, floor, presses, maxStep) {
 export function markLiveCalibration(c, input) {
     const now = input.now;
     const target = input.target === 'dual' ? 'dual' : 'single';
+    const tuneScale = input.source === 'edged' ? 0.5 : 1;
     syncLiveCalibration(c, input);
     if (input.sample) recordLiveSample(c, { ...input.sample, at: now });
 
@@ -165,7 +166,7 @@ export function markLiveCalibration(c, input) {
     const hrvBefore = appliedLiveHrv(c, input.hrvThreshold, input.mode);
     const base = {
         type: 'press',
-        source: ['handy', 'pause', 'power-pause'].includes(input.source) ? input.source : 'screen',
+        source: ['handy', 'pause', 'power-pause', 'edged'].includes(input.source) ? input.source : 'screen',
         mode: input.mode,
         press: c.presses,
         hr: { status: 'unavailable', value: null, baseline: finite(input.minHr) ? input.minHr : null, before: hrBefore, after: hrBefore },
@@ -209,12 +210,12 @@ export function markLiveCalibration(c, input) {
     }
 
     if (base.hr.status === 'partial') {
-        const next = lowerThreshold(hrBefore, base.hr.value, liveHrFloor(minHr, input.baseHr), c.presses, 10);
+        const next = lowerThreshold(hrBefore, base.hr.value, liveHrFloor(minHr, input.baseHr), c.presses, 10, tuneScale);
         c.hrDrop[target] = r1(c.hrDrop[target] + (hrBefore - next));
         base.hr.after = next;
     }
     if (base.hrv.status === 'partial') {
-        const next = lowerThreshold(hrvBefore, base.hrv.value, 5, c.presses, 6);
+        const next = lowerThreshold(hrvBefore, base.hrv.value, 5, c.presses, 6, tuneScale);
         c.hrvDrop = r1(c.hrvDrop + (hrvBefore - next));
         base.hrv.after = next;
     }
@@ -226,7 +227,7 @@ export function markLiveCalibration(c, input) {
     else {
         outcome = 'no-visible-edge';
         if (finite(input.intensity)) {
-            base.intensity.after = Math.max(0, input.intensity - clampLiveEase(input.ease));
+            base.intensity.after = Math.max(0, input.intensity - clampLiveEase(input.ease) * tuneScale);
         }
     }
     c.presses += 1;
@@ -338,7 +339,7 @@ export function cleanLiveEvent(raw) {
         type: pick(TYPES, e.type, 'press')
     };
     if (out.type === 'press') {
-        out.source = ['handy', 'pause', 'power-pause'].includes(e.source) ? e.source : 'screen';
+        out.source = ['handy', 'pause', 'power-pause', 'edged'].includes(e.source) ? e.source : 'screen';
         out.mode = typeof e.mode === 'string' && /^[a-z]{1,24}$/.test(e.mode) ? e.mode : '';
         out.press = finite(e.press) ? Math.max(0, Math.round(e.press)) : 0;
         out.outcome = pick(OUTCOMES, e.outcome, 'duplicate');

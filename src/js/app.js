@@ -616,13 +616,14 @@ function commitEdge({ countNnn = true, source = '' } = {}) {
 function countManualEdge() {
     if (isRemoteViewer || isRemoteController) return;
     const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
-    if (!live || state.settleSecondsLeft > 0 || state.isEdged) return;
+    if (!live || state.settleSecondsLeft > 0 || state.isEdged) return false;
     state.isEdged = true;
     state.manualEdgeSlow = true;
     state.manualEdgeHoldUntil = Date.now() + 5000;
     commitEdge({ countNnn: false, source: 'manual' });
     if (state.gameMode === 'nnn') noteNnnEdge();
     syncTelemetry();
+    return true;
 }
 
 // Grey out the transport with a reason while the hardware is not ready.
@@ -876,6 +877,7 @@ function renderPlayerHardwareNotice() {
 
 function checkReadiness() {
     renderSecondaryVisibility();
+renderHrvSettingsVisibility();
     if (!playPauseBtn) {
         renderPlayerHardwareNotice();
         return;
@@ -2339,6 +2341,11 @@ function recordHrReading(bpm, sensorContact = null, now = Date.now(), rrInterval
     state.lastHrTimestamp = now;
     state.history.push(bpm);
     if (state.history.length > 60) state.history.shift();
+    const hrvSnap = refreshHrv(now);
+    const rmssd = hrvSnap && Number.isFinite(hrvSnap.rmssd) ? hrvSnap.rmssd : null;
+    if (!Array.isArray(state.hrvHistory)) state.hrvHistory = [];
+    state.hrvHistory.push(rmssd);
+    if (state.hrvHistory.length > 60) state.hrvHistory.shift();
     if (state.hrSignalPaused) handleHrSignalReturned();
     updateEngine();
     syncTelemetry();
@@ -2487,7 +2494,7 @@ function redrawChart() {
     const chartEl = document.getElementById('hrChart');
     if (!chartEl) return;
     const triggerHr = Number.isFinite(state.edgeTriggerHr) ? state.edgeTriggerHr : undefined;
-    drawTelemetryChart(chartEl, state.history, state.effectiveMinHr, state.effectiveMaxHr, triggerHr);
+    drawTelemetryChart(chartEl, state.history, state.effectiveMinHr, state.effectiveMaxHr, triggerHr, state.hrvHistory);
 }
 
 // 1-Second Master Clock
@@ -2793,9 +2800,13 @@ document.getElementById('edgedBtn')?.addEventListener('click', () => {
         updateEngine();
         return;
     }
-    countManualEdge();
+    const counted = countManualEdge();
     // Count the edge and let the running session use the edge slowdown.
     // Do not pause: the wearer cools off with the pause button instead.
+    // With live calibration on, Edged is a smaller tune than a pause.
+    if (counted && !isRemotePage && liveCalibrationActive(liveCalibration, state.activeMode)) {
+        markLiveEdge('edged');
+    }
     checkReadiness();
     syncTelemetry();
     updateEngine();
@@ -5332,6 +5343,7 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     advancedSettings.hrStaleSeconds = clampStaleSeconds(document.getElementById('hrStaleSecondsInput')?.value);
     advancedSettings.hrAutoResume = document.getElementById('hrAutoResumeToggle')?.checked ?? true;
     saveHrvSettingsUi();
+    renderHrvSettingsVisibility();
     syncWatchdogSettings();
     const warmupParsed = parseInt(document.getElementById('warmupInput')?.value, 10);
     advancedSettings.warmupMinutes = Number.isFinite(warmupParsed) ? warmupParsed : 5;
@@ -7649,6 +7661,7 @@ function saveMainHrvControls() {
     saveHrvSettingsUi();
     persistSettings();
     loadHrvSettingsUi();
+    renderHrvSettingsVisibility();
     if (!isRemotePage) updateEngine();
 }
 for (const id of ['hrvEnabledToggle', 'hrvWindowSecondsInput', 'hrvThresholdPercentInput', 'hrvCombineSelect']) {
@@ -7720,3 +7733,17 @@ document.getElementById('showSecondaryToggle')?.addEventListener('change', (even
     renderSecondaryVisibility();
 });
 renderSecondaryVisibility();
+
+function renderHrvSettingsVisibility() {
+    const on = advancedSettings.hrvEnabled === true;
+    const main = document.getElementById('hrvMainControls');
+    if (main) {
+        main.classList.toggle('hidden', !on);
+        main.style.display = on ? '' : 'none';
+    }
+    const setup = document.getElementById('hrvSetupBlock');
+    if (setup) {
+        setup.classList.toggle('hidden', !on);
+        setup.style.display = on ? '' : 'none';
+    }
+}
