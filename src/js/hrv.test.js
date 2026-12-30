@@ -135,6 +135,24 @@ describe('baseline and signal', () => {
         const { snap } = run(tr, varied(12), 0, { ...settings, hrvEnabled: false, hrvBaselineMs: 200 });
         assert.equal(hrvEdgeDecision(snap, { hr: 60, minHr: 55, maxHr: 100 }), null);
     });
+
+    it('moves a calm baseline after the first window and holds it during a drop', () => {
+        const tr = createHrvTracker();
+        const learned = run(tr, varied(30, 1000, 40), 0);
+        const before = learned.snap.baselineMs;
+        let t = learned.t;
+        let snap;
+        for (let i = 0; i < 40; i++) {
+            pushRrIntervals(tr, [1000 + (i % 2 ? 10 : -10)], t);
+            snap = updateHrvState(tr, settings, { now: t, sessionRunning: true });
+            t += 5000;
+        }
+        assert.ok(snap.baselineMs < before, `${snap.baselineMs} should fall from ${before}`);
+        const held = snap.baselineMs;
+        const dropped = run(tr, varied(20, 1000, 5), t);
+        assert.equal(dropped.snap.signal, true);
+        assert.ok(Math.abs(dropped.snap.baselineMs - held) < 1, String(dropped.snap.baselineMs));
+    });
 });
 
 describe('combining HRV with HR', () => {

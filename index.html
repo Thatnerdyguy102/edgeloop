@@ -26,6 +26,64 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+    body.vr-ui button,
+    body.vr-ui select,
+    body.vr-ui input[type="number"],
+    body.vr-ui input[type="checkbox"] {
+      min-height: 2.75rem;
+      font-size: 0.95rem;
+    }
+    body.vr-ui input[type="checkbox"] {
+      width: 1.35rem;
+      height: 1.35rem;
+      min-width: 1.35rem;
+      min-height: 1.35rem;
+    }
+    body.vr-ui input[type="number"] {
+      min-height: 3rem;
+      min-width: 4.5rem;
+      font-size: 1.05rem;
+    }
+    body.vr-ui input[type="number"]::-webkit-inner-spin-button,
+    body.vr-ui input[type="number"]::-webkit-outer-spin-button {
+      transform: scale(1.45);
+      margin-right: 0.2rem;
+    }
+    body.vr-ui input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 2.5rem;
+      background: transparent;
+      accent-color: #34d399;
+      cursor: pointer;
+    }
+    body.vr-ui input[type="range"]::-webkit-slider-runnable-track {
+      height: 0.45rem;
+      background: #334155;
+      border-radius: 9999px;
+    }
+    body.vr-ui input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 1.75rem;
+      height: 1.75rem;
+      margin-top: -0.65rem;
+      border-radius: 9999px;
+      background: #34d399;
+      border: 2px solid #ecfdf5;
+    }
+    body.vr-ui input[type="range"]::-moz-range-track {
+      height: 0.45rem;
+      background: #334155;
+      border-radius: 9999px;
+    }
+    body.vr-ui input[type="range"]::-moz-range-thumb {
+      width: 1.75rem;
+      height: 1.75rem;
+      border: 2px solid #ecfdf5;
+      border-radius: 9999px;
+      background: #34d399;
+    }
     /* Theater stays in the page. The stage fills the window under the
        header. The file panel and the controls move underneath, so they
        cannot paint on the letterbox. */
@@ -1104,7 +1162,8 @@
               <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
               <span>STOP</span>
             </button>
-            <button id="edgedBtn" type="button" class="bg-amber-950/80 hover:bg-amber-900 border border-amber-700 text-amber-100 font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.">Edged</button>
+            <button id="clearBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge and resumes. While paused, resumes.">Clear</button>
+            <button id="edgedBtn" type="button" class="bg-yellow-400 hover:bg-yellow-300 border border-yellow-200 text-slate-950 font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="You are near the edge. Counts an edge and slows down. Does not pause.">Edged</button>
             <button id="cameEarlyBtn" class="bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer" title="Log accidental release so local learning engine tightens limits next time.">
               <span id="cameEarlyKicker" class="text-[8px] text-amber-400 font-semibold uppercase">Accidental</span>
               <span id="cameEarlyLabel" class="font-bold text-[10px] mt-0.5">Came Early</span>
@@ -1259,6 +1318,10 @@
                   <span id="edgeSourceText" class="hidden block text-[9px] font-bold text-amber-200 leading-tight mt-0.5"></span>
                 </span>
                 <span class="text-right">
+                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">False</span>
+                  <span id="falseEdgeCount" class="block text-lg font-black text-emerald-400 font-mono leading-none">0</span>
+                </span>
+                <span class="text-right">
                   <span class="block text-[9px] text-slate-500 uppercase font-semibold">Pauses</span>
                   <span id="pauseCount" class="block text-lg font-black text-sky-400 font-mono leading-none">0</span>
                 </span>
@@ -1406,7 +1469,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.14</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.15</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -2120,6 +2183,14 @@
               <input id="partnerShareUrl" type="text" readonly class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[10px] text-slate-300 select-all outline-none">
               <button id="copyShareUrlBtn" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition cursor-pointer">Copy</button>
             </div>
+          </div>
+          <div class="p-2.5 bg-slate-950 rounded-xl border border-emerald-900 space-y-1.5">
+            <div class="text-[9px] text-slate-500 uppercase font-semibold">VR full control URL</div>
+            <div class="flex gap-2">
+              <input id="vrShareUrl" type="text" readonly class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[10px] text-slate-300 select-all outline-none">
+              <button id="copyVrUrlBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition cursor-pointer">Copy</button>
+            </div>
+            <p class="text-[10px] text-slate-500 leading-snug">Headset page with larger controls. It can start, pause, mark Clear or Edged, move intensity, and ask this device to reconnect a paired heart-rate strap or the saved Handy. The Bluetooth chooser still opens here, not in the headset.</p>
           </div>
           <div class="flex items-center justify-between text-xs text-slate-400 p-2 bg-slate-950 rounded-xl border border-slate-800">
             <span>Controller Status:</span>

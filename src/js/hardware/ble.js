@@ -220,6 +220,29 @@ export async function connectBleHeartRate(handlers = {}) {
     return openLink(device, handlers);
 }
 
+// Reconnect a sensor this origin was already allowed to use. Never opens the
+// browser chooser and never forgets a grant. Returns null when nothing
+// permitted is in range.
+export async function reconnectPermittedHeartRate(handlers = {}) {
+    const bluetooth = bluetoothApi();
+    if (!bluetooth || typeof bluetooth.requestDevice !== 'function') return null;
+    if (isBleConnected()) return bleDeviceRef;
+    const known = await permittedDevices(bluetooth);
+    for (const device of known) {
+        try {
+            return await openLink(device, handlers);
+        } catch (e) {
+            releaseGatt(device);
+            try {
+                return await openLink(device, handlers);
+            } catch (again) {
+                releaseGatt(device);
+            }
+        }
+    }
+    return null;
+}
+
 // Drop the GATT link when the page goes away (refresh, close, freeze) so the
 // peripheral can accept the next one. Silent: unloading is not the wearer
 // pressing Disconnect.

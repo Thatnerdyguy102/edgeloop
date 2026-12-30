@@ -72,7 +72,7 @@ import {
     createLiveCalibration, resetLiveCalibration, liveCalibrationDirty, liveCalibrationActive,
     syncLiveCalibration, appliedLiveHr, appliedLiveHrv, tunedHrv, setLiveCalibration,
     recordLiveSample, markLiveCalibration, saveLiveCalibration, discardLiveCalibration,
-    describeLiveEvent, clampLiveEase, liveHrFloor
+    describeLiveEvent, clampLiveEase, liveHrFloor, noteFalseEdge
 } from './live-calibration.js';
 import { formatLiveHr } from './hr-readout.js';
 import {
@@ -99,7 +99,7 @@ import {
 } from './hrv.js';
 import { FOCUS_LOST_TEXT, pageIsInFront } from './page-focus.js';
 import { drawTelemetryChart, shouldDrawPullbackLine, watchChartResize } from './chart.js';
-import { connectBleHeartRate, disconnectBle, isBleConnected, isBleReconnecting, bindBlePageLifecycle } from './hardware/ble.js';
+import { connectBleHeartRate, reconnectPermittedHeartRate, disconnectBle, isBleConnected, isBleReconnecting, bindBlePageLifecycle } from './hardware/ble.js';
 import { describeBluetoothSupport, describeBleError } from './hardware/ble-protocol.js';
 import { createHrWatchdog, clampStaleSeconds } from './hr-watchdog.js';
 import {
@@ -113,6 +113,9 @@ import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from
 import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
 import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS } from './patterns.js';
 import { APP_VERSION, parseChangelog, GITHUB_CHANGELOG_URL, GITHUB_RELEASES_URL } from './version.js';
+import { approachMultiplier } from './approach.js';
+import { greenCommand } from './session-commands.js';
+import { nextRetryDelayMs } from './device-retry.js';
 import {
     connectIntifaceServer,
     setIntifaceScriptFeed,
@@ -326,12 +329,16 @@ let funscriptSessionStart = 0;
 const urlParams = new URLSearchParams(window.location.search);
 const partnerRoom = urlParams.get('partner');
 const viewerRoom = urlParams.get('group_sub');
-// ?partner= opens a remote CONTROLLER (transport, orgasm and mode commands);
-// ?group_sub= opens a read-only VIEWER. Both render the host's telemetry and
-// run no engine, watchdog or hardware of their own.
-export const isRemoteController = Boolean(partnerRoom);
-export const isRemoteViewer = !isRemoteController && Boolean(viewerRoom);
-const isRemotePage = isRemoteController || isRemoteViewer;
+const mirrorRoom = urlParams.get('vr');
+// ?partner= opens a remote CONTROLLER (transport, orgasm and mode commands).
+// ?vr= opens a full-control mirror for a headset. It can ask the host to
+// reconnect a paired sensor, but it cannot show the host's Bluetooth chooser.
+// ?group_sub= opens a read-only VIEWER. All three render the host's telemetry
+// and run no engine, watchdog or hardware of their own.
+export const isRemoteMirror = Boolean(mirrorRoom);
+export const isRemoteController = !isRemoteMirror && Boolean(partnerRoom);
+export const isRemoteViewer = !isRemoteMirror && !isRemoteController && Boolean(viewerRoom);
+const isRemotePage = isRemoteController || isRemoteViewer || isRemoteMirror;
 const SESSION_LOG_KEY = 'edgeloop_session_log';
 const sessionLog = createSessionLog();
 let sessionLogOptIn = safeParse(SESSION_LOG_KEY, false) === true;
@@ -369,8 +376,8 @@ const handyHsp = (!isRemotePage && scriptFeed) ? createHandyHsp({
     }
 }) : null;
 let handyHspReleasing = null;
-const remoteRoom = isRemoteController ? partnerRoom : viewerRoom;
-const remoteRoleLabel = isRemoteViewer ? 'Viewer' : 'Remote Controller';
+const remoteRoom = isRemoteMirror ? mirrorRoom : (isRemoteController ? partnerRoom : viewerRoom);
+const remoteRoleLabel = isRemoteMirror ? 'VR Control' : (isRemoteViewer ? 'Viewer' : 'Remote Controller');
 // Set when the host link died (peer close / error / silent telemetry).
 let remoteLinkLost = false;
 
@@ -387,7 +394,9 @@ if (isRemotePage) {
     if (role) {
         role.className = isRemoteViewer
             ? "text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-900 text-sky-200 uppercase"
-            : "text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-900 text-purple-200 uppercase";
+            : isRemoteMirror
+                ? "text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-900 text-emerald-200 uppercase"
+                : "text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-900 text-purple-200 uppercase";
     }
     setRemoteRoleStatus('Connecting');
     const hrTag = document.getElementById('hrWarningTag');
@@ -569,7 +578,7 @@ function renderTransport(status) {
     if (status === 'RUNNING' || status === 'RAMPDOWN') {
         if (playPauseText) playPauseText.textContent = "PAUSE";
         if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>`;
-        playPauseBtn.className = "flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-amber-950/40 cursor-pointer";
+        playPauseBtn.className = "flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-rose-950/40 cursor-pointer";
     } else if (status === 'PAUSED') {
         if (playPauseText) playPauseText.textContent = "RESUME";
         if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M8 5v14l11-7z"/>`;
@@ -934,7 +943,13 @@ setStartingIntensity(handySession, state.intensityValue);
 const intensitySlider = document.getElementById('intensitySlider');
 const intensityValDisplay = document.getElementById('intensityValDisplay');
 intensitySlider?.addEventListener('input', (e) => {
-    const val = parseInt(e.target.value, 10);
+    const raw = parseInt(e.target.value, 10);
+    const val = document.body.classList.contains('vr-ui') ? Math.max(0, Math.min(100, Math.round(raw / 5) * 5)) : raw;
+    if (isRemoteMirror) {
+        if (applyingRemoteIntensity) return;
+        sendPeerCommand({ type: 'SET_INTENSITY', value: val });
+        return;
+    }
     state.intensityValue = val;
     setStartingIntensity(handySession, val);
     renderHandySession();
@@ -1418,6 +1433,7 @@ function updateEngine() {
     const hrvDecision = hrvEdgeDecision(hrvSnapshot, { hr: sensorHr, minHr: min, maxHr: max, tracker: hrvTracker, now: hrvNow });
     state.hrvHolding = Boolean(hrvDecision && hrvDecision.signal);
     state.hrvAgreeHold = Boolean(hrvDecision && hrvDecision.combine === 'agree' && hrvDecision.agreeHold);
+    const approachEase = sessionApproachEase(sensorHr, min, max, hrvSnapshot, hrvNow);
 
     const holdPct = clampEdgeHoldPercent(advancedSettings.edgeHoldPercent);
     const triggerHr = resolveEdgeTriggerHr(max, holdPct, min);
@@ -1458,6 +1474,7 @@ function updateEngine() {
         ceilingBehaviour: state.resumeEdgeRecovery && advancedSettings.ceilingBehaviour === 'stop' ? 'crawl' : advancedSettings.ceilingBehaviour,
         crawlSpeed: clampCrawlPercent(advancedSettings.crawlPercent),
         edgeHoldPercent: advancedSettings.edgeHoldPercent,
+        approachEase,
         ruinHoldSeconds: state.ruinHoldSeconds,
         oracleState: state.oracleState,
         survivalSpeedFloor: state.survivalSpeedFloor,
@@ -1530,11 +1547,20 @@ function updateEngine() {
     const phaseEl = document.getElementById('playerPhase');
     if (phaseEl && state.activeMode === 'script' && result.script) phaseEl.textContent = describeScriptPhase(result.script);
 
+    // Clear already undid this latch. Do not count the same reading again
+    // until it drops. Speed still follows the pulse: a reading that is
+    // actually on the ceiling keeps the pullback.
+    const stillTripped = Boolean(result.newEdgeTriggered);
+    if (state.falseEdgeHold && stillTripped) {
+        result.newEdgeTriggered = false;
+        result.isEdged = false;
+    }
     if (result.newEdgeTriggered && !(state.settleSecondsLeft > 0)) {
         commitEdge({ source: describeEdgeTrigger({ hr: sensorHr, maxHr: max, decision: hrvDecision }) });
     }
 
     state.isEdged = result.isEdged;
+    if (state.falseEdgeHold && !stillTripped) state.falseEdgeHold = false;
     if (state.resumeEdgeRecovery) {
         if (Date.now() < (state.resumeEdgeHoldUntil || 0)) state.isEdged = true;
         else if (!state.isEdged) state.resumeEdgeRecovery = false;
@@ -1978,6 +2004,8 @@ function resetSessionCounters() {
     state.durationMaxSeconds = 0;
     state.durationFixed = false;
     state.edges = 0;
+    state.falseEdges = 0;
+    state.falseEdgeHold = false;
     showEdgeSource('');
     state.pauses = 0;
     state.climaxes = 0;
@@ -2008,6 +2036,8 @@ function resetSessionCounters() {
     const pVal = document.getElementById('prostateVal');
     const pBar = document.getElementById('prostateBar');
     if (edgeEl) edgeEl.textContent = "0";
+    const falseEl = document.getElementById('falseEdgeCount');
+    if (falseEl) falseEl.textContent = "0";
     if (pauseEl) pauseEl.textContent = "0";
     const climaxResetEl = document.getElementById('climaxCount');
     if (climaxResetEl) climaxResetEl.textContent = "0";
@@ -2413,6 +2443,25 @@ setInterval(() => {
 // Live RMSSD tracker. Fed from the RR intervals on each heart-rate packet.
 const hrvTracker = createHrvTracker();
 let hrvSnapshotCache = null;
+let approachMark = null;
+
+function sessionApproachEase(sensorHr, minHr, maxHr, snap, now) {
+    const span = Math.max(1, maxHr - minHr);
+    const hrScore = Number.isFinite(sensorHr) ? Math.max(0, (sensorHr - minHr) / span) : 0;
+    const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
+        ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
+    let hrRate = 0;
+    let hrvRate = 0;
+    if (approachMark && now > approachMark.t) {
+        const dt = (now - approachMark.t) / 1000;
+        if (dt >= 0.2 && dt <= 5) {
+            hrRate = (hrScore - approachMark.hrScore) / dt;
+            hrvRate = (hrvScore - approachMark.hrvScore) / dt;
+        }
+    }
+    approachMark = { t: now, hrScore, hrvScore };
+    return approachMultiplier({ hrScore, hrvScore, hrRate, hrvRate, atEdge: state.isEdged });
+}
 
 function refreshHrv(now = Date.now()) {
     const running = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED';
@@ -2875,7 +2924,7 @@ function startOrResumeSession() {
 // Session Controls Handlers
 playPauseBtn?.addEventListener('click', async () => {
     if (isRemoteViewer) return;
-    if (isRemoteController) {
+    if (isRemoteController || isRemoteMirror) {
         // Ask the host; the button re-renders from the telemetry it sends back.
         const wants = (state.sessionStatus === 'IDLE' || state.sessionStatus === 'PAUSED') ? 'RUNNING' : 'PAUSED';
         sendPeerCommand({ type: 'SESSION_STATE', status: wants });
@@ -2904,7 +2953,7 @@ playPauseBtn?.addEventListener('click', async () => {
 
 stopBtn?.addEventListener('click', () => {
     if (isRemoteViewer) return;
-    if (isRemoteController) {
+    if (isRemoteController || isRemoteMirror) {
         sendPeerCommand({ type: 'SESSION_STATE', status: 'IDLE' });
         return;
     }
@@ -2917,7 +2966,12 @@ stopBtn?.addEventListener('click', () => {
 // uses it; a pause from the on-screen pause button or the Handy power
 // button gives the calibration feedback instead.
 document.getElementById('edgedBtn')?.addEventListener('click', () => {
-    if (isRemoteViewer || isRemoteController) return;
+    if (isRemoteViewer) return;
+    if (isRemoteController) return;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'EDGED' });
+        return;
+    }
     if (state.activeMode === 'calibrate') {
         markCalibrationEdge();
         checkReadiness();
@@ -2936,6 +2990,67 @@ document.getElementById('edgedBtn')?.addEventListener('click', () => {
     syncTelemetry();
     updateEngine();
 });
+
+function paintFalseEdges() {
+    const el = document.getElementById('falseEdgeCount');
+    if (el) el.textContent = String(state.falseEdges || 0);
+}
+
+function applyGreen() {
+    if (isRemoteViewer || isRemoteController) return;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'GREEN' });
+        return;
+    }
+    const span = Math.max(1, (state.effectiveMaxHr || 100) - (state.effectiveMinHr || 60));
+    const hrScore = Number.isFinite(state.sensorHr) && Number.isFinite(state.effectiveMinHr)
+        ? (state.sensorHr - state.effectiveMinHr) / span : 0;
+    const snap = hrvSnapshotCache;
+    const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
+        ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
+    const decision = greenCommand({
+        status: state.sessionStatus,
+        // The post-pause crawl forces the edge flag so the toy eases in.
+        // That is not a sensor edge, and Clear must not subtract one.
+        isEdged: Boolean(state.isEdged) && !(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
+        hrScore,
+        hrvScore
+    });
+    if (decision.action === 'resume') {
+        playPauseBtn?.click();
+        return;
+    }
+    if (decision.action === 'intensity') {
+        const next = Math.max(0, Math.min(100, Math.round(currentIntensity(handySession) + decision.step)));
+        setSessionIntensity(handySession, next);
+        state.intensityValue = next;
+        renderHandySession();
+        updateEngine();
+        syncTelemetry();
+        return;
+    }
+    if (decision.action === 'false-edge') {
+        if (state.edges > 0) state.edges -= 1;
+        state.falseEdges = (state.falseEdges || 0) + 1;
+        state.isEdged = false;
+        state.manualEdgeSlow = false;
+        state.resumeEdgeRecovery = false;
+        state.falseEdgeHold = true;
+        const tuned = noteFalseEdge(liveCalibration, Date.now());
+        const edgeEl = document.getElementById('edgeCount');
+        if (edgeEl) edgeEl.textContent = String(state.edges);
+        paintFalseEdges();
+        const source = document.getElementById('edgeSourceText');
+        if (source) {
+            source.textContent = tuned.loosened ? 'False edge. Thresholds loosened.' : 'False edge. Thresholds unchanged.';
+            source.classList.remove('hidden');
+        }
+        updateEngine();
+        syncTelemetry();
+    }
+}
+
+document.getElementById('clearBtn')?.addEventListener('click', () => applyGreen());
 
 // ---- Live Edge Calibration (src/js/live-calibration.js) ----
 // While the toggle is on, the Handy action button and the on-screen Edged
@@ -3501,7 +3616,7 @@ function stopSession(outcome = "Stopped", voiceText = null) {
 
 resetBtn?.addEventListener('click', () => {
     if (isRemoteViewer) return;
-    if (isRemoteController) {
+    if (isRemoteController || isRemoteMirror) {
         sendPeerCommand({ type: 'SESSION_RESET' });
         return;
     }
@@ -3896,7 +4011,7 @@ function setOrgasmMode(on, { voice = false, settle = false } = {}) {
 
 orgasmBtn?.addEventListener('click', () => {
     if (isRemoteViewer) return;
-    if (isRemoteController) {
+    if (isRemoteController || isRemoteMirror) {
         // The host toggles and reports back through telemetry.
         sendPeerCommand({ type: 'ORGASM_TOGGLE' });
         return;
@@ -4438,7 +4553,7 @@ modeCards.forEach(card => {
         const enabled = GAME_CARD_MODES.includes(mode) ? true : true;
         applyModeSelection(mode, enabled);
         setBothChoiceDrawers(false);
-        if (isRemoteController) sendPeerCommand({ type: 'MODE_CHANGE', mode, enabled });
+        if (isRemoteController || isRemoteMirror) sendPeerCommand({ type: 'MODE_CHANGE', mode, enabled });
         else syncTelemetry();
     });
 });
@@ -5845,12 +5960,9 @@ function warnBluetoothUnsupported() {
 }
 
 // BLE Hardware Scanning
-document.getElementById('modalBleScanBtn')?.addEventListener('click', async () => {
-    if (warnBluetoothUnsupported()) return;
-    try {
-        setBadgeState('Ble', 'connecting', 'Scanning...');
-        setBleStatus('Connecting. If the browser asks, pick the sensor that is advertising the Heart Rate service.', 'busy');
-        const dev = await connectBleHeartRate({
+
+function bleSessionHandlers() {
+    return {
             onHrMeasurement: (bpm, info) => {
                 recordHrReading(bpm, info ? info.sensorContact : null, Date.now(), info ? info.rrIntervalsMs : null);
             },
@@ -5904,28 +6016,71 @@ document.getElementById('modalBleScanBtn')?.addEventListener('click', async () =
                         renderHrSignal({ status: 'stale', noContact: false, sinceValidMs: silentMs });
                     }
                 }
+                if (!intentional) scheduleBleAuto();
                 syncTelemetry();
             }
-        });
+    };
+}
 
-        state.hrDeviceName = dev.name || 'Bluetooth HR Monitor';
-        const devName = document.getElementById('modalBleDeviceName');
-        if (devName) devName.textContent = state.hrDeviceName;
-        document.getElementById('modalBleDisconnectBtn')?.classList.remove('hidden');
-        setBadgeState('Ble', 'connected', bleBadgeName(), bleBatteryLabel());
-        setBleStatus(`Connected to ${state.hrDeviceName}.`, 'ok');
-        document.getElementById('hrWarningTag')?.classList.add('hidden');
-        document.getElementById('simActiveTag')?.classList.add('hidden');
-        state.simEngaged = false;
-        state.hrReadingSeen = false;
-        paintLiveHr();
-        // Fresh grace window: the first packet may take a few seconds.
-        hrWatchdog.reset(Date.now());
-        state.hrNoContact = false;
-        document.getElementById('hrContactHint')?.classList.add('hidden');
-        closeModal();
-        checkReadiness();
-        syncTelemetry();
+let bleAutoTimer = null;
+let bleAutoStopped = false;
+let bleAutoAttempt = 0;
+
+function clearBleAuto() {
+    if (bleAutoTimer) clearTimeout(bleAutoTimer);
+    bleAutoTimer = null;
+}
+
+function noteBleLinked(dev) {
+    bleAutoAttempt = 0;
+    clearBleAuto();
+    state.hrDeviceName = dev.name || 'Bluetooth HR Monitor';
+    const devName = document.getElementById('modalBleDeviceName');
+    if (devName) devName.textContent = state.hrDeviceName;
+    document.getElementById('modalBleDisconnectBtn')?.classList.remove('hidden');
+    setBadgeState('Ble', 'connected', bleBadgeName(), bleBatteryLabel());
+    setBleStatus(`Connected to ${state.hrDeviceName}.`, 'ok');
+    document.getElementById('hrWarningTag')?.classList.add('hidden');
+    document.getElementById('simActiveTag')?.classList.add('hidden');
+    state.simEngaged = false;
+    state.hrReadingSeen = false;
+    paintLiveHr();
+    hrWatchdog.reset(Date.now());
+    state.hrNoContact = false;
+    document.getElementById('hrContactHint')?.classList.add('hidden');
+    closeModal();
+    checkReadiness();
+    syncTelemetry();
+}
+
+function scheduleBleAuto() {
+    if (isRemotePage || bleAutoStopped || state.simEngaged || isBleConnected()) return;
+    clearBleAuto();
+    bleAutoAttempt += 1;
+    const delay = nextRetryDelayMs(bleAutoAttempt);
+    bleAutoTimer = setTimeout(() => { tryPermittedBle().catch(() => {}); }, delay);
+}
+
+async function tryPermittedBle() {
+    if (isRemotePage || bleAutoStopped || state.simEngaged || isBleConnected() || isBleReconnecting()) return false;
+    const dev = await reconnectPermittedHeartRate(bleSessionHandlers());
+    if (dev) {
+        noteBleLinked(dev);
+        return true;
+    }
+    if (!bleAutoStopped && !isBleConnected()) scheduleBleAuto();
+    return false;
+}
+
+document.getElementById('modalBleScanBtn')?.addEventListener('click', async () => {
+    if (warnBluetoothUnsupported()) return;
+    bleAutoStopped = false;
+    try {
+        setBadgeState('Ble', 'connecting', 'Scanning...');
+        setBleStatus('Connecting. If the browser asks, pick the sensor that is advertising the Heart Rate service.', 'busy');
+        const dev = await connectBleHeartRate(bleSessionHandlers());
+        bleAutoStopped = false;
+        noteBleLinked(dev);
     } catch (e) {
         const described = describeBleError(e);
         setBleStatus(described.message, described.kind === 'cancelled' ? 'idle' : 'error');
@@ -5956,7 +6111,11 @@ document.getElementById('modalBleScanBtn')?.addEventListener('click', async () =
         }
     }
 });
-document.getElementById('modalBleDisconnectBtn')?.addEventListener('click', () => disconnectBle());
+document.getElementById('modalBleDisconnectBtn')?.addEventListener('click', () => {
+    bleAutoStopped = true;
+    clearBleAuto();
+    disconnectBle();
+});
 
 // Manual Simulation
 const modalSimSlider = document.getElementById('modalSimHrSlider');
@@ -5968,6 +6127,8 @@ modalSimSlider?.addEventListener('input', (e) => {
 });
 
 document.getElementById('modalEngageSimBtn')?.addEventListener('click', () => {
+    bleAutoStopped = true;
+    clearBleAuto();
     // A real sensor still linked would fight the slider: drop it quietly.
     disconnectBle({ silent: true });
     state.simEngaged = true;
@@ -6142,6 +6303,7 @@ setHandyHandlers({
         document.getElementById('modalHandyDisconnectBtn')?.classList.add('hidden');
         // Pauses the session and issues a stop to every other toy.
         triggerDisconnectAlert(reason || 'The Handy went offline. Motors paused for safety.', 'handy');
+        if (!handyAutoStopped) scheduleHandyAuto();
     },
     // Something the device told us that is worth reading and is not a fault.
     onNotice: (message) => {
@@ -6160,6 +6322,64 @@ setHandyHandlers({
 
 // One connect at a time; a second click while a key is being verified is ignored.
 let handyConnectInFlight = false;
+let handyAutoTimer = null;
+let handyAutoStopped = false;
+let handyAutoAttempt = 0;
+
+function clearHandyAuto() {
+    if (handyAutoTimer) clearTimeout(handyAutoTimer);
+    handyAutoTimer = null;
+}
+
+function scheduleHandyAuto() {
+    if (isRemotePage || handyAutoStopped || handyConnected) return;
+    clearHandyAuto();
+    handyAutoAttempt += 1;
+    const delay = nextRetryDelayMs(handyAutoAttempt);
+    handyAutoTimer = setTimeout(() => { connectSavedHandy({ automatic: true }).catch(() => {}); }, delay);
+}
+
+async function connectSavedHandy({ automatic = false } = {}) {
+    const key = (handyInput?.value || safeGet('handy_connection_key', '') || '').trim();
+    if (!key || handyConnectInFlight || (automatic && handyAutoStopped)) return false;
+    handyConnectInFlight = true;
+    const wasConnected = handyConnected;
+    if (!automatic) {
+        setHandyStatus(wasConnected ? 'Verifying the key, then stopping the connected Handy...' : 'Connecting...', 'busy');
+        setBadgeState('Handy', 'connecting', wasConnected ? 'Reconnecting...' : 'Connecting...');
+    } else {
+        setBadgeState('Handy', 'connecting', 'Reconnecting...');
+    }
+    try {
+        const result = await connectHandy(key);
+        handyAutoAttempt = 0;
+        clearHandyAuto();
+        handyAutoStopped = false;
+        state.handyBattery = result.battery;
+        handyConnectedLabel = result.description ? `Connected (${result.description})` : 'Connected';
+        setHandyStatus(handyConnectedLabel, 'ok');
+        setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
+        document.getElementById('modalHandyDisconnectBtn')?.classList.remove('hidden');
+        if (!automatic) closeModal();
+        syncTelemetry();
+        return true;
+    } catch (e) {
+        const message = e && e.message ? e.message : 'Connection failed';
+        if (handyConnected) {
+            setHandyStatus(`${message} The current connection is unchanged.`, 'error');
+            setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
+        } else {
+            state.handyBattery = null;
+            setHandyStatus(automatic ? `Reconnecting failed. Trying again. ${message}` : message, 'error');
+            setBadgeState('Handy', 'disconnected', 'Offline');
+            if (wasConnected) triggerDisconnectAlert('The Handy connection was lost while reconnecting. Motors paused for safety.', 'handy');
+            if (!handyAutoStopped) scheduleHandyAuto();
+        }
+        return false;
+    } finally {
+        handyConnectInFlight = false;
+    }
+}
 
 document.getElementById('modalHandyConnectBtn')?.addEventListener('click', async () => {
     const key = handyInput?.value.trim() || '';
@@ -6167,44 +6387,14 @@ document.getElementById('modalHandyConnectBtn')?.addEventListener('click', async
         setHandyStatus('Enter your Handy Connection Key first.', 'error');
         return;
     }
-    if (handyConnectInFlight) return;
-    handyConnectInFlight = true;
+    handyAutoStopped = false;
     safeSet('handy_connection_key', key);
-    // A live link is only replaced once the new key has been verified and
-    // the connected device has confirmed a stop (see connectHandy); until
-    // then it keeps driving, and stopping, the toy.
-    const wasConnected = handyConnected;
-    setHandyStatus(wasConnected ? 'Verifying the key, then stopping the connected Handy...' : 'Connecting...', 'busy');
-    setBadgeState('Handy', 'connecting', wasConnected ? 'Reconnecting...' : 'Connecting...');
-
-    try {
-        const result = await connectHandy(key);
-        state.handyBattery = result.battery;
-        handyConnectedLabel = result.description ? `Connected (${result.description})` : 'Connected';
-        setHandyStatus(handyConnectedLabel, 'ok');
-        setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
-        document.getElementById('modalHandyDisconnectBtn')?.classList.remove('hidden');
-        closeModal();
-        syncTelemetry();
-    } catch (e) {
-        const message = e && e.message ? e.message : 'Connection failed';
-        if (handyConnected) {
-            // The new key was refused or the live device would not stop: the
-            // previous link is untouched and still owns the toy.
-            setHandyStatus(`${message} The current connection is unchanged.`, 'error');
-            setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
-        } else {
-            state.handyBattery = null;
-            setHandyStatus(message, 'error');
-            setBadgeState('Handy', 'disconnected', 'Offline');
-            if (wasConnected) triggerDisconnectAlert('The Handy connection was lost while reconnecting. Motors paused for safety.', 'handy');
-        }
-    } finally {
-        handyConnectInFlight = false;
-    }
+    await connectSavedHandy({ automatic: false });
 });
 
 document.getElementById('modalHandyDisconnectBtn')?.addEventListener('click', async () => {
+    handyAutoStopped = true;
+    clearHandyAuto();
     // The link drops at once; the verified stop it sends is awaited so the
     // modal can say whether the device confirmed it.
     const stopped = disconnectHandy();
@@ -6546,17 +6736,11 @@ window.addEventListener('pagehide', () => { stopTCode(); });
 // visit could not pair until the computer's Bluetooth list forgot the device.
 bindBlePageLifecycle(window);
 window.addEventListener('pageshow', () => {
-    if (isBleConnected() || state.simEngaged) return;
-    if (!state.hrDeviceName) return;
-    state.hrDeviceName = '';
-    state.bleBattery = null;
-    setBadgeState('Ble', 'disconnected', 'Disconnected');
-    setBleStatus('The heart-rate link closed when the page was hidden. Scan and pair again.', 'idle');
-    document.getElementById('modalBleDisconnectBtn')?.classList.add('hidden');
-    document.getElementById('modalBleBatteryDisplay')?.classList.add('hidden');
-    const devName = document.getElementById('modalBleDeviceName');
-    if (devName) devName.textContent = 'No device paired';
-    if (!state.simEngaged) document.getElementById('hrWarningTag')?.classList.remove('hidden');
+    if (isRemotePage || state.simEngaged) return;
+    if (isBleConnected()) return;
+    scheduleBleAuto();
+    const savedHandyKey = (safeGet('handy_connection_key', '') || '').trim();
+    if (savedHandyKey && !handyConnected) connectSavedHandy({ automatic: true }).catch(() => {});
 });
 
 window.setTCodeRole = (axisIdx, role) => {
@@ -6930,6 +7114,8 @@ function setupPartnerHost() {
             const share = document.getElementById('partnerShareUrl');
             const group = document.getElementById('groupShareUrl');
             if (share) share.value = `${window.location.origin}${window.location.pathname}?partner=${id}`;
+            const vr = document.getElementById('vrShareUrl');
+            if (vr) vr.value = `${window.location.origin}${window.location.pathname}?vr=${id}`;
             if (group) group.value = `${window.location.origin}${window.location.pathname}?group_sub=${id}`;
             // Also fires after a signalling reconnect: keep a live controller shown as such.
             if (getPeerCounts().controllers > 0) setPartnerStatus('Controller Connected', 'ok');
@@ -6974,6 +7160,25 @@ function setupPartnerHost() {
             else if (cmd.type === 'MODE_CHANGE') {
                 applyModeSelection(cmd.mode, cmd.enabled);
                 syncTelemetry();
+            } else if (cmd.type === 'GREEN') {
+                applyGreen();
+            } else if (cmd.type === 'EDGED') {
+                document.getElementById('edgedBtn')?.click();
+            } else if (cmd.type === 'RECONNECT_HR') {
+                bleAutoStopped = false;
+                bleAutoAttempt = 0;
+                tryPermittedBle().catch(() => {});
+            } else if (cmd.type === 'RECONNECT_HANDY') {
+                handyAutoStopped = false;
+                handyAutoAttempt = 0;
+                connectSavedHandy({ automatic: true }).catch(() => {});
+            } else if (cmd.type === 'SET_INTENSITY') {
+                setSessionIntensity(handySession, cmd.value);
+                state.intensityValue = cmd.value;
+                if (intensitySlider) intensitySlider.value = String(cmd.value);
+                renderHandySession();
+                updateEngine();
+                syncTelemetry();
             }
         }
     });
@@ -6984,7 +7189,7 @@ function setupPartnerHost() {
 // A viewer page renders everything but can change nothing. Re-applied after
 // every telemetry frame because some renderers reset element classes.
 const VIEWER_LOCKED_IDS = [
-    'sessionPlayPauseBtn', 'sessionStopBtn', 'sessionResetBtn', 'edgedBtn', 'cameEarlyBtn', 'orgasmBtn',
+    'sessionPlayPauseBtn', 'sessionStopBtn', 'sessionResetBtn', 'edgedBtn', 'clearBtn', 'cameEarlyBtn', 'orgasmBtn',
     'intensitySlider', 'speedSlowestInput', 'speedFastestInput', 'openParamsBtn', 'sessionParamsHeaderBtn',
     'partnerShareBtn', 'historyBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
     // Nested in the Edge Training card: a disabled ancestor does not stop a
@@ -7007,7 +7212,7 @@ function lockViewerControls() {
 // Everything else is host-only (its handlers return or its state never
 // leaves the page), so it is locked rather than left looking clickable.
 const CONTROLLER_LOCKED_IDS = [
-    'cameEarlyBtn', 'edgedBtn', 'intensitySlider', 'speedSlowestInput', 'speedFastestInput', 'openParamsBtn', 'sessionParamsHeaderBtn',
+    'cameEarlyBtn', 'edgedBtn', 'clearBtn', 'intensitySlider', 'speedSlowestInput', 'speedFastestInput', 'openParamsBtn', 'sessionParamsHeaderBtn',
     'partnerShareBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
     // The mode cards stay live (MODE_CHANGE is a legal command), but the two
     // Edge Training numbers inside one of them are host-only settings.
@@ -7020,7 +7225,17 @@ function lockControllerControls() {
 // Re-applied after every telemetry frame because some renderers reset classes.
 function lockRemoteControls() {
     if (isRemoteViewer) lockViewerControls();
+    else if (isRemoteMirror) lockMirrorControls();
     else if (isRemoteController) lockControllerControls();
+}
+
+const MIRROR_LOCKED_IDS = [
+    'cameEarlyBtn', 'openParamsBtn', 'sessionParamsHeaderBtn',
+    'partnerShareBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
+    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn'
+];
+function lockMirrorControls() {
+    MIRROR_LOCKED_IDS.forEach((id) => lockElement(document.getElementById(id)));
 }
 
 // The typed limits belong to the host: on a remote page the inputs only
@@ -7037,6 +7252,7 @@ function lockRemoteLimitInputs() {
 
 let lastTelemetryAt = 0;
 let remoteLinkUp = false;
+let applyingRemoteIntensity = false;
 
 function showRemoteBanner(message) {
     showAlertBanner(message, { severity: 'safety', source: 'remote' });
@@ -7145,6 +7361,12 @@ function applyRemoteTelemetry(data) {
     if (climaxSyncEl) climaxSyncEl.textContent = String(state.climaxes || 0);
     const earlySyncEl = document.getElementById('cameEarlyCount');
     if (earlySyncEl) earlySyncEl.textContent = String(state.cameEarlyCount || 0);
+    if (data.intensity !== undefined && intensitySlider && document.activeElement !== intensitySlider) {
+        applyingRemoteIntensity = true;
+        intensitySlider.value = String(data.intensity);
+        state.intensityValue = data.intensity;
+        applyingRemoteIntensity = false;
+    }
     updateTimerDisplay();
     redrawChart();
     lockRemoteControls();
@@ -7194,6 +7416,7 @@ function syncTelemetry() {
         edgeHoldPercent: clampEdgeHoldPercent(advancedSettings.edgeHoldPercent),
         orgasmMode: state.orgasmMode,
         ready: readiness.hrReady && readiness.toyReady,
+        intensity: currentIntensity(handySession),
         hrSignal: {
             status: state.hrSignalState,
             noContact: state.hrNoContact,
@@ -7244,6 +7467,9 @@ async function copyLinkFrom(inputId, btnId) {
 
 document.getElementById('copyShareUrlBtn')?.addEventListener('click', () => {
     copyLinkFrom('partnerShareUrl', 'copyShareUrlBtn').catch(() => {});
+});
+document.getElementById('copyVrUrlBtn')?.addEventListener('click', () => {
+    copyLinkFrom('vrShareUrl', 'copyVrUrlBtn').catch(() => {});
 });
 
 document.getElementById('copyGroupUrlBtn')?.addEventListener('click', () => {
@@ -7463,7 +7689,7 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
             applyModeSelection(strokeBeforeScript && strokeBeforeScript !== 'script' ? strokeBeforeScript : 'classic');
         }
         syncFollowScript();
-        if (isRemoteController) sendPeerCommand({ type: 'MODE_CHANGE', mode: state.teaseMode, enabled: true });
+        if (isRemoteController || isRemoteMirror) sendPeerCommand({ type: 'MODE_CHANGE', mode: state.teaseMode, enabled: true });
         else syncTelemetry();
     });
     function togglePlayer(force) {
@@ -7676,6 +7902,44 @@ function startLocalApp() {
     }).catch(() => {});
 }
 
+function setupVrMirror() {
+    const stored = safeGet('edgeloop_vr_layout', 'on');
+    document.body.classList.toggle('vr-ui', stored !== 'off');
+    const bar = document.getElementById('sessionTransport');
+    if (bar && !document.getElementById('vrReconnectHr')) {
+        const box = document.createElement('div');
+        box.className = 'flex flex-wrap gap-2 mt-2';
+        box.innerHTML = ''
+            + '<button id="vrReconnectHr" type="button" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold py-3 px-3 rounded-xl text-xs cursor-pointer">Reconnect heart rate</button>'
+            + '<button id="vrReconnectHandy" type="button" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold py-3 px-3 rounded-xl text-xs cursor-pointer">Reconnect Handy</button>'
+            + '<button id="vrLayoutToggle" type="button" class="bg-emerald-800 hover:bg-emerald-700 border border-emerald-600 text-white font-bold py-3 px-3 rounded-xl text-xs cursor-pointer">VR layout</button>';
+        bar.appendChild(box);
+        document.getElementById('vrReconnectHr')?.addEventListener('click', () => sendPeerCommand({ type: 'RECONNECT_HR' }));
+        document.getElementById('vrReconnectHandy')?.addEventListener('click', () => sendPeerCommand({ type: 'RECONNECT_HANDY' }));
+        const layoutBtn = document.getElementById('vrLayoutToggle');
+        const paintLayout = () => {
+            if (layoutBtn) layoutBtn.textContent = document.body.classList.contains('vr-ui') ? 'VR layout on' : 'VR layout off';
+        };
+        paintLayout();
+        layoutBtn?.addEventListener('click', () => {
+            document.body.classList.toggle('vr-ui');
+            safeSet('edgeloop_vr_layout', document.body.classList.contains('vr-ui') ? 'on' : 'off');
+            paintLayout();
+        });
+    }
+    document.addEventListener('input', (event) => {
+        if (!document.body.classList.contains('vr-ui')) return;
+        const el = event.target;
+        if (!el || el.type !== 'range') return;
+        const n = Number(el.value);
+        if (!Number.isFinite(n)) return;
+        const min = el.min === '' ? n : Number(el.min);
+        const max = el.max === '' ? n : Number(el.max);
+        const snapped = Math.max(min, Math.min(max, Math.round(n / 5) * 5));
+        if (snapped !== n) el.value = String(snapped);
+    }, true);
+}
+
 // Boot Initialization
 initHandyRoleUI();
 renderLearningStatus();
@@ -7687,8 +7951,9 @@ if (advancedSettings.voiceEnabled) paintIdlePrompt();
 watchChartResize(document.getElementById('hrChart'), redrawChart);
 if (isRemotePage && remoteRoom) {
     lockRemoteLimitInputs();
+    if (isRemoteMirror) setupVrMirror();
     lockRemoteControls();
-    const started = initRemotePeer(remoteRoom, isRemoteViewer ? 'viewer' : 'controller', {
+    const started = initRemotePeer(remoteRoom, isRemoteMirror ? 'mirror' : (isRemoteViewer ? 'viewer' : 'controller'), {
         onConnected: () => {
             remoteLinkUp = true;
             remoteLinkLost = false;

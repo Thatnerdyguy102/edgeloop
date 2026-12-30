@@ -138,6 +138,7 @@ export function createHrvTracker() {
         baselineSamples: [],
         baselineMs: null,
         baselineLocked: false,
+        baselineAdaptAt: null,
         // signal latch
         pastSince: null,
         signal: false,
@@ -159,6 +160,7 @@ export function restartHrvBaseline(tracker) {
     tracker.baselineSamples = [];
     tracker.baselineMs = null;
     tracker.baselineLocked = false;
+    tracker.baselineAdaptAt = null;
     tracker.pastSince = null;
     tracker.signal = false;
     tracker.agreeSince = null;
@@ -244,6 +246,7 @@ export function updateHrvState(tracker, settings, { now = Date.now(), sessionRun
             } else if (tracker.baselineSamples.length > 0) {
                 tracker.baselineMs = median(tracker.baselineSamples);
                 tracker.baselineLocked = true;
+                tracker.baselineAdaptAt = now;
             }
         }
     }
@@ -271,6 +274,23 @@ export function updateHrvState(tracker, settings, { now = Date.now(), sessionRun
         if (now - tracker.pastSince >= cfg.sustainSeconds * 1000) tracker.signal = true;
     } else {
         tracker.pastSince = null;
+    }
+
+    // The first minute sets the baseline. After that, calm readings drift it
+    // slowly so a later session state is not judged against minute one.
+    // A manual baseline stays fixed. An active signal does not teach the
+    // baseline, or the edge would erase itself.
+    if (tracker.baselineLocked && !(cfg.baselineMs > 0) && sessionRunning && rmssd !== null && fresh
+        && !tracker.signal && changePercent !== null && changePercent < cfg.thresholdPercent * 0.35) {
+        const prev = tracker.baselineAdaptAt ?? now;
+        const dt = Math.min(5000, Math.max(0, now - prev));
+        tracker.baselineAdaptAt = now;
+        if (dt > 0 && tracker.baselineMs > 0) {
+            const alpha = 1 - Math.exp(-dt / 180000);
+            tracker.baselineMs = tracker.baselineMs * (1 - alpha) + rmssd * alpha;
+        }
+    } else if (tracker.baselineLocked) {
+        tracker.baselineAdaptAt = now;
     }
 
     let status = 'off';

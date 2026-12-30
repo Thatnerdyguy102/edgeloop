@@ -13,7 +13,7 @@ import {
     MAX_TRAIN_EDGES
 } from './session-rules.js';
 
-export const PEER_ROLES = ['controller', 'viewer'];
+export const PEER_ROLES = ['controller', 'viewer', 'mirror'];
 
 // Statuses a controller may ASK for. RAMPDOWN is host-internal.
 export const COMMAND_STATUSES = ['IDLE', 'RUNNING', 'PAUSED'];
@@ -50,7 +50,7 @@ function oneOf(value, allowed) {
 export function sanitizeCommand(raw, role = 'controller') {
     if (!isPlainObject(raw) || typeof raw.type !== 'string') return null;
     if (raw.type === 'PING') return { type: 'PING' };
-    if (role !== 'controller') return null;
+    if (role !== 'controller' && role !== 'mirror') return null;
     switch (raw.type) {
         case 'SESSION_STATE': {
             const status = oneOf(raw.status, COMMAND_STATUSES);
@@ -68,6 +68,16 @@ export function sanitizeCommand(raw, role = 'controller') {
             // whether that game should be on, so the host does not toggle twice.
             if (typeof raw.enabled === 'boolean') command.enabled = raw.enabled;
             return command;
+        }
+        case 'GREEN':
+        case 'EDGED':
+        case 'RECONNECT_HR':
+        case 'RECONNECT_HANDY':
+            return role === 'mirror' ? { type: raw.type } : null;
+        case 'SET_INTENSITY': {
+            if (role !== 'mirror') return null;
+            const value = clampNumber(raw.value, 0, 100, true);
+            return value === undefined ? null : { type: 'SET_INTENSITY', value };
         }
         default:
             return null;
@@ -107,6 +117,7 @@ export function sanitizeTelemetry(raw) {
     out.edgeHoldPercent = clampNumber(raw.edgeHoldPercent, MIN_EDGE_HOLD_PERCENT, MAX_EDGE_HOLD_PERCENT, true);
     out.orgasmMode = typeof raw.orgasmMode === 'boolean' ? raw.orgasmMode : undefined;
     out.ready = typeof raw.ready === 'boolean' ? raw.ready : undefined;
+    out.intensity = clampNumber(raw.intensity, 0, 100, true);
 
     if (Array.isArray(raw.history)) {
         const cleaned = [];

@@ -23,6 +23,10 @@ function tuning() {
     return {
         hrDrop: { single: 0, dual: 0 },
         hrvDrop: 0,
+        hrLift: { single: 0, dual: 0 },
+        hrvLift: 0,
+        falseStreak: 0,
+        lastFalseAt: null,
         startHr: { single: null, dual: null },
         startHrv: null,
         configured: null,
@@ -48,8 +52,13 @@ export function resetLiveCalibration(c) {
     return c;
 }
 
+export const FALSE_EDGE_WINDOW_MS = 180000;
+export const FALSE_EDGE_HR_STEP = 3;
+export const FALSE_EDGE_HRV_STEP = 3;
+
 export function liveCalibrationDirty(c) {
-    return c.hrDrop.single > 0 || c.hrDrop.dual > 0 || c.hrvDrop > 0;
+    return c.hrDrop.single > 0 || c.hrDrop.dual > 0 || c.hrvDrop > 0
+        || c.hrLift.single > 0 || c.hrLift.dual > 0 || c.hrvLift > 0;
 }
 
 // The one-time Calibration mode keeps its own behavior.
@@ -71,9 +80,9 @@ export function syncLiveCalibration(c, ctx) {
     const prev = c.configured;
     if (prev) {
         // A threshold the wearer edits by hand becomes the new starting value.
-        if (prev.maxHr !== next.maxHr) { c.hrDrop.single = 0; c.startHr.single = null; }
-        if (prev.dualMaxHr !== next.dualMaxHr) { c.hrDrop.dual = 0; c.startHr.dual = null; }
-        if (prev.hrvThreshold !== next.hrvThreshold) { c.hrvDrop = 0; c.startHrv = null; }
+        if (prev.maxHr !== next.maxHr) { c.hrDrop.single = 0; c.hrLift.single = 0; c.startHr.single = null; }
+        if (prev.dualMaxHr !== next.dualMaxHr) { c.hrDrop.dual = 0; c.hrLift.dual = 0; c.startHr.dual = null; }
+        if (prev.hrvThreshold !== next.hrvThreshold) { c.hrvDrop = 0; c.hrvLift = 0; c.startHrv = null; }
     }
     c.configured = next;
     if (c.enabled || liveCalibrationDirty(c)) {
@@ -88,19 +97,42 @@ export function liveHrFloor(minHr, baseHr) {
 }
 
 export function appliedLiveHr(c, baseHr, minHr, target, mode) {
-    if (!liveCalibrationActive(c, mode) || !finite(baseHr)) return baseHr;
-    const drop = c.hrDrop[target === 'dual' ? 'dual' : 'single'];
-    if (!drop) return baseHr;
-    return Math.min(baseHr, Math.max(liveHrFloor(minHr, baseHr), r1(baseHr - drop)));
+    if (!c || !finite(baseHr) || mode === 'calibrate') return baseHr;
+    const key = target === 'dual' ? 'dual' : 'single';
+    const drop = liveCalibrationActive(c, mode) ? (c.hrDrop[key] || 0) : 0;
+    const lift = c.hrLift[key] || 0;
+    if (!drop && !lift) return baseHr;
+    return Math.max(liveHrFloor(minHr, baseHr), Math.min(220, r1(baseHr - drop + lift)));
 }
 
 export function tunedHrv(c, threshold) {
-    if (!c.hrvDrop) return threshold;
-    return Math.min(threshold, Math.max(5, r1(threshold - c.hrvDrop)));
+    if (!finite(threshold)) return threshold;
+    const drop = c && c.hrvDrop ? c.hrvDrop : 0;
+    const lift = c && c.hrvLift ? c.hrvLift : 0;
+    if (!drop && !lift) return threshold;
+    return Math.max(5, Math.min(80, r1(threshold - drop + lift)));
 }
 
 export function appliedLiveHrv(c, threshold, mode) {
-    return liveCalibrationActive(c, mode) ? tunedHrv(c, threshold) : threshold;
+    if (!c || !finite(threshold) || mode === 'calibrate') return threshold;
+    const drop = liveCalibrationActive(c, mode) ? (c.hrvDrop || 0) : 0;
+    const lift = c.hrvLift || 0;
+    if (!drop && !lift) return threshold;
+    return Math.max(5, Math.min(80, r1(threshold - drop + lift)));
+}
+
+// One false edge only counts. The second one inside the window raises the
+// session thresholds. The streak then starts over.
+export function noteFalseEdge(c, now) {
+    const recent = c.lastFalseAt !== null && now >= c.lastFalseAt && (now - c.lastFalseAt) <= FALSE_EDGE_WINDOW_MS;
+    c.falseStreak = recent ? c.falseStreak + 1 : 1;
+    c.lastFalseAt = now;
+    if (c.falseStreak < 2) return { loosened: false, streak: c.falseStreak };
+    const key = c.activeTarget === 'dual' ? 'dual' : 'single';
+    c.hrLift[key] = r1(Math.min(15, (c.hrLift[key] || 0) + FALSE_EDGE_HR_STEP));
+    c.hrvLift = r1(Math.min(12, (c.hrvLift || 0) + FALSE_EDGE_HRV_STEP));
+    c.falseStreak = 0;
+    return { loosened: true, streak: 2, hrLift: c.hrLift[key], hrvLift: c.hrvLift };
 }
 
 export function setLiveCalibration(c, on, logging, ctx) {
@@ -243,16 +275,14 @@ export function markLiveCalibration(c, input) {
 export function liveCalibrationSavePlan(c, typed) {
     if (!liveCalibrationDirty(c)) return null;
     const plan = {};
-    if (c.hrDrop.single > 0 && finite(typed.maxHr)) {
-        plan.maxHr = r1(Math.max(typed.minHr + 1, typed.maxHr - c.hrDrop.single));
-        plan.maxHr = Math.min(typed.maxHr, plan.maxHr);
+    if ((c.hrDrop.single > 0 || c.hrLift.single > 0) && finite(typed.maxHr)) {
+        plan.maxHr = r1(Math.max(typed.minHr + 1, Math.min(220, typed.maxHr - c.hrDrop.single + c.hrLift.single)));
     }
-    if (c.hrDrop.dual > 0 && finite(typed.dualMaxHr)) {
-        plan.dualMaxHr = r1(Math.max(typed.minHr + 1, typed.dualMaxHr - c.hrDrop.dual));
-        plan.dualMaxHr = Math.min(typed.dualMaxHr, plan.dualMaxHr);
+    if ((c.hrDrop.dual > 0 || c.hrLift.dual > 0) && finite(typed.dualMaxHr)) {
+        plan.dualMaxHr = r1(Math.max(typed.minHr + 1, Math.min(220, typed.dualMaxHr - c.hrDrop.dual + c.hrLift.dual)));
     }
-    if (c.hrvDrop > 0 && finite(typed.hrvThreshold)) {
-        plan.hrvThresholdPercent = tunedHrv(c, typed.hrvThreshold);
+    if ((c.hrvDrop > 0 || c.hrvLift > 0) && finite(typed.hrvThreshold)) {
+        plan.hrvThresholdPercent = Math.max(5, Math.min(80, r1(typed.hrvThreshold - c.hrvDrop + c.hrvLift)));
     }
     return Object.keys(plan).length ? plan : null;
 }
@@ -263,16 +293,19 @@ export function saveLiveCalibration(c, typed, persist) {
     if (!plan) return null;
     if (persist(plan) === false) return null;
     if (plan.maxHr !== undefined) {
-        if (finite(c.startHr.single)) c.startHr.single = Math.max(Math.min(c.startHr.single, typed.minHr + MIN_CEILING_GAP), r1(c.startHr.single - c.hrDrop.single));
+        if (finite(c.startHr.single)) c.startHr.single = Math.max(Math.min(c.startHr.single, typed.minHr + MIN_CEILING_GAP), r1(c.startHr.single - c.hrDrop.single + c.hrLift.single));
         c.hrDrop.single = 0;
+        c.hrLift.single = 0;
     }
     if (plan.dualMaxHr !== undefined) {
-        if (finite(c.startHr.dual)) c.startHr.dual = Math.max(Math.min(c.startHr.dual, typed.minHr + MIN_CEILING_GAP), r1(c.startHr.dual - c.hrDrop.dual));
+        if (finite(c.startHr.dual)) c.startHr.dual = Math.max(Math.min(c.startHr.dual, typed.minHr + MIN_CEILING_GAP), r1(c.startHr.dual - c.hrDrop.dual + c.hrLift.dual));
         c.hrDrop.dual = 0;
+        c.hrLift.dual = 0;
     }
     if (plan.hrvThresholdPercent !== undefined) {
         c.startHrv = plan.hrvThresholdPercent;
         c.hrvDrop = 0;
+        c.hrvLift = 0;
     }
     if (c.configured) {
         if (plan.maxHr !== undefined) c.configured.maxHr = plan.maxHr;
@@ -284,7 +317,11 @@ export function saveLiveCalibration(c, typed, persist) {
 
 export function discardLiveCalibration(c) {
     c.hrDrop = { single: 0, dual: 0 };
+    c.hrLift = { single: 0, dual: 0 };
     c.hrvDrop = 0;
+    c.hrvLift = 0;
+    c.falseStreak = 0;
+    c.lastFalseAt = null;
     c.last = null;
     return c;
 }

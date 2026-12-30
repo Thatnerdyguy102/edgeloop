@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.15
+
+- **A paired heart-rate strap and a saved Handy reconnect on their own.** After a drop, EdgeLoop keeps trying the strap it was already allowed to use, and the saved Handy key, instead of waiting for another tap on Connect. Disconnect and the simulator still stop that.
+- **Share Control has a VR link.** It opens a larger layout for a headset controller. Clear, Edged, pause, and intensity work from that page. Reconnect buttons ask the phone or computer to reconnect. The Bluetooth device list still appears on that host, not in the headset. VR layout can be turned off for a closer copy of the host page.
+- **Clear, Edged, and Pause are the on-screen loop buttons.** Clear is green: plus 10 intensity when the sensors are not near an edge, a false-edge correction when an edge is already on, and resume when paused. The pause resume crawl is not counted as an edge. A corrected edge is not counted again until that reading drops. Edged is yellow. Pause is red.
+- **Two false edges in a row loosen the session thresholds.** One false edge only corrects the count. The HRV baseline keeps drifting after the first minute while readings are calm, and a fast rise toward the line eases speed before the edge is counted.
+
 ## 1.1.4.33-fork.14
 
 - **Handy battery percentage can reach the status card.** The battery update was attached to the VacuGlide connection instead of the Handy connection, so a reported charge never appeared.

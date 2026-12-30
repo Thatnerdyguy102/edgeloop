@@ -132,10 +132,11 @@ function dropHostConn(conn, reason, err = null) {
 }
 
 function acceptHostConnection(conn) {
-    const role = conn.metadata && conn.metadata.role === 'viewer' ? 'viewer' : 'controller';
+    const meta = conn.metadata && conn.metadata.role;
+    const role = meta === 'viewer' ? 'viewer' : meta === 'mirror' ? 'mirror' : 'controller';
     conn.on('open', () => {
         lastSeen.set(conn, Date.now());
-        if (role === 'controller') {
+        if (role === 'controller' || role === 'mirror') {
             // A new controller replaces the old one; the old link is closed
             // quietly (it is not a "disconnect", the seat is simply taken).
             const previous = controllerConn;
@@ -254,7 +255,7 @@ export function initRemotePeer(room, role, h) {
         call('onPeerError', describePeerError({ type: 'library-missing' }), { type: 'library-missing' });
         return false;
     }
-    localRole = role === 'viewer' ? 'viewer' : 'controller';
+    localRole = role === 'viewer' ? 'viewer' : role === 'mirror' ? 'mirror' : 'controller';
     peer = new window.Peer();
     wirePeerLifecycle();
     peer.on('open', () => {
@@ -280,7 +281,7 @@ export function initRemotePeer(room, role, h) {
 
 // Controller -> host. A viewer (or the host itself) never sends commands.
 export function sendPeerCommand(cmd) {
-    if (localRole !== 'controller' || !hostConn || !hostConn.open) return false;
+    if ((localRole !== 'controller' && localRole !== 'mirror') || !hostConn || !hostConn.open) return false;
     try {
         hostConn.send(cmd);
         return true;

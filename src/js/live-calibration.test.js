@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import {
     createLiveCalibration, resetLiveCalibration, liveCalibrationDirty, liveCalibrationActive,
     syncLiveCalibration, appliedLiveHr, appliedLiveHrv, setLiveCalibration, recordLiveSample,
-    markLiveCalibration, saveLiveCalibration, discardLiveCalibration, clampLiveEase, cleanLiveEvent
+    markLiveCalibration, saveLiveCalibration, discardLiveCalibration, clampLiveEase, cleanLiveEvent,
+    noteFalseEdge
 } from './live-calibration.js';
 
 const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
@@ -289,5 +290,22 @@ describe('live calibration logging and display', () => {
         for (const name of ['renderLiveCalibration', 'markLiveEdge', 'endLiveCalibrationSession', 'ensureLiveLogging', 'logLiveCalibration', 'recordLiveSampleThrottled']) {
             assert.match(app, new RegExp(`function ${name}\\(`), name);
         }
+    });
+});
+
+describe('false edges', () => {
+    it('leaves thresholds alone once, and raises them on the second', () => {
+        const c = createLiveCalibration();
+        c.enabled = true;
+        syncLiveCalibration(c, { minHr: 70, maxHr: 140, dualMaxHr: 125, hrvThreshold: 30, target: 'single', baseHr: 140 });
+        const first = noteFalseEdge(c, 1000);
+        assert.equal(first.loosened, false);
+        assert.equal(appliedLiveHr(c, 140, 70, 'single', 'endless'), 140);
+        const second = noteFalseEdge(c, 2000);
+        assert.equal(second.loosened, true);
+        assert.equal(appliedLiveHr(c, 140, 70, 'single', 'endless'), 143);
+        assert.equal(appliedLiveHrv(c, 30, 'endless'), 33);
+        const later = noteFalseEdge(c, 2000 + 180001);
+        assert.equal(later.loosened, false);
     });
 });

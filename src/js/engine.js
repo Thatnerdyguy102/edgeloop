@@ -265,6 +265,7 @@ export function calculateEngineOutputs({
     ceilingBehaviour = 'crawl',
     crawlSpeed = CRAWL_PERCENT,
     edgeHoldPercent = DEFAULT_EDGE_HOLD_PERCENT,
+    approachEase = 1,
     ruinHoldSeconds = 0,
     strokeMode,
     oracleState = 'IDLE',
@@ -544,6 +545,15 @@ export function calculateEngineOutputs({
     }
     if (secondaryPercent > 0) {
         secondaryPercent = Math.min(100, Math.round(secondaryPercent * intensityScale));
+    }
+    // A fast climb toward the line eases the speed before the edge tripwire.
+    // An edge that has already been called keeps the normal slowdown.
+    const approach = (!orgasmMode && !atPullback && sessionStatus === 'RUNNING')
+        ? clamp(finiteOr(approachEase, 1), 0.4, 1)
+        : 1;
+    if (approach < 1) {
+        if (primaryPercent > 0) primaryPercent = Math.round(primaryPercent * approach);
+        if (secondaryPercent > 0) secondaryPercent = Math.round(secondaryPercent * approach);
     }
     primaryPercent = inWindow(primaryPercent);
     secondaryPercent = inWindow(secondaryPercent);
