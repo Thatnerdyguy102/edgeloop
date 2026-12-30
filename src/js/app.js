@@ -7636,6 +7636,7 @@ function renderHandySession() {
     const dirty = intensityChanged(handySession) || strokeChanged(handySession);
     if (btn) btn.disabled = !dirty || isRemotePage;
     if (note) {
+        note.classList.toggle('hidden', !dirty);
         note.textContent = dirty
             ? (handySession.active ? 'Changed with the Handy buttons for this session. Not saved.' : 'Session ended. Save to use these as your starting values, or start again to go back.')
             : 'Handy up/down and left/right change only this session.';
@@ -7670,6 +7671,16 @@ function saveHandySessionValues() {
 document.getElementById('handySessionSaveBtn')?.addEventListener('click', () => saveHandySessionValues());
 renderHandySession();
 
+
+document.getElementById('showSecondaryInfoBtn')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    const info = document.getElementById('showSecondaryInfo');
+    const btn = document.getElementById('showSecondaryInfoBtn');
+    if (!info || !btn) return;
+    const open = info.classList.contains('hidden');
+    info.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
 
 document.getElementById('liveCalibrationInfoBtn')?.addEventListener('click', () => {
     const info = document.getElementById('liveCalibrationInfo');
@@ -7740,8 +7751,10 @@ function renderSecondaryVisibility() {
     const toggle = document.getElementById('showSecondaryToggle');
     if (toggle) {
         toggle.checked = showSecondaryWanted();
-        const row = toggle.closest('label');
+        const row = document.getElementById('showSecondaryToggleWrap');
         if (row) row.classList.toggle('hidden', connected);
+        const label = document.getElementById('showSecondaryLabel');
+        if (label) label.textContent = showSecondaryWanted() ? 'Secondary shown' : 'No secondary';
     }
     for (const id of ['secondaryChannelPanel', 'hudSecondaryWrap', 'dualMaxTile', 'playerSecondaryConfigBtn']) {
         const el = document.getElementById(id);

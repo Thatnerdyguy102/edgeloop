@@ -191,10 +191,26 @@
       grid-row: 4;
     }
     #hrSetupTiles {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       align-items: stretch;
       gap: 0.375rem;
+    }
+    @media (min-width: 500px) {
+      #hrSetupTiles {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      #hrSetupTiles:has(#dualMaxTile:not(.hidden)) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+    #hrSetupTiles > .hr-tile {
+      min-width: 0;
+    }
+    #showSecondaryToggleWrap {
+      flex-direction: row;
+      justify-content: center;
+      align-items: center;
     }
     .hr-tile {
       flex: 1 1 6.25rem;
@@ -917,13 +933,17 @@
                   </div>
                 </div>
               </div>
-              <label id="showSecondaryToggleWrap" class="hr-tile flex items-center gap-2 text-[9px] font-semibold text-slate-400 cursor-pointer">
-                  <span>Secondary</span>
-                  <span class="relative inline-flex items-center">
-                    <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
-                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
-                  </span>
-                </label>
+              <div id="showSecondaryToggleWrap" class="hr-tile flex-row flex-wrap items-center justify-center gap-1.5 text-[9px] font-semibold text-slate-400">
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <span id="showSecondaryLabel">No secondary</span>
+                    <span class="relative inline-flex items-center">
+                      <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
+                      <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                    </span>
+                  </label>
+                  <button type="button" id="showSecondaryInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="showSecondaryInfo" title="No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.">i</button>
+                        <p id="showSecondaryInfo" class="hidden basis-full text-[9px] text-slate-400 leading-snug">No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.</p>
+        </div>
         </div>
 
         </div>
@@ -1307,6 +1327,35 @@
             </div>
           </div>
 
+
+          <div id="intensityBlock" class="pt-1 border-t border-slate-800 space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                <span class="text-amber-400">⚡</span> Stimulation Intensity
+              </span>
+              <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
+            </div>
+            <input id="intensitySlider" type="range" min="0" max="100" value="50" title="Real-time stimulation multiplier. Left is a lighter tease, right is more power. Heart-rate thresholds stay the same." class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
+            <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
+              <span>50% Gentle</span>
+              <span>100% Balanced</span>
+              <span>150% Intense</span>
+            </div>
+            <div id="handySessionPanel" class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span>Session <span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></span>
+              <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-0.5 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
+            </div>
+            <p id="handySessionNote" class="hidden text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</p>
+            <div class="flex items-center gap-3 text-[10px] text-slate-400" title="Strokes stay between these. 0 and 100 leave the pattern alone. A stop is still a stop.">
+              <label class="flex items-center gap-1.5" for="speedSlowestInput">Slowest
+                <input id="speedSlowestInput" type="number" min="0" max="100" step="1" value="0" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-emerald-500">
+              </label>
+              <label class="flex items-center gap-1.5" for="speedFastestInput">Fastest
+                <input id="speedFastestInput" type="number" min="0" max="100" step="1" value="100" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-rose-500">
+              </label>
+            </div>
+          </div>
+
           <!-- Filled by app.js with what the engine really sent each channel on
                this tick (describeCutoffNotice); empty while there is nothing
                true to say, so it can never claim a motor that is stopped. -->
@@ -1324,38 +1373,7 @@
           </div>
         </div>
 
-        <!-- Stimulation Intensity Multiplier -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-          <div class="flex justify-between items-center text-xs">
-            <span class="font-bold text-slate-200 flex items-center gap-1.5">
-              <span class="text-amber-400">⚡</span> Stimulation Intensity
-            </span>
-            <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
-          </div>
-          <input id="intensitySlider" type="range" min="0" max="100" value="50" class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
-          <div id="handySessionPanel" class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-            <span>Session intensity <span id="handySessionIntensity" class="font-mono text-slate-200">Start 50 · Now 50</span></span>
-            <button id="handySessionSaveBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save current as starting</button>
-          </div>
-          <p id="handySessionNote" class="text-[9px] text-slate-500 leading-tight">Handy up/down and left/right change only this session.</p>
-          <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
-            <span>50% Gentle</span>
-            <span>100% Balanced (Center)</span>
-            <span>150% Intense</span>
-          </div>
-          <p class="text-[9px] text-slate-400 leading-tight">
-            Real-time stimulation multiplier. Dial left for lighter tease or right for more aggressive power without changing your HR thresholds.
-          </p>
-          <div class="flex items-center justify-between gap-3 pt-1 text-[10px] text-slate-400">
-            <label class="flex items-center gap-1.5" for="speedSlowestInput">Slowest
-              <input id="speedSlowestInput" type="number" min="0" max="100" step="1" value="0" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-emerald-500">
-            </label>
-            <label class="flex items-center gap-1.5" for="speedFastestInput">Fastest
-              <input id="speedFastestInput" type="number" min="0" max="100" step="1" value="100" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-rose-500">
-            </label>
-          </div>
-          <p class="text-[9px] text-slate-500 leading-tight">Strokes stay between these. 0 and 100 leave the pattern alone. A stop is still a stop.</p>
-        </div>
+
 
         
 
@@ -1372,7 +1390,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.8</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.9</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
