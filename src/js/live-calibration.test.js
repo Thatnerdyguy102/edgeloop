@@ -64,7 +64,7 @@ describe('live calibration toggle', () => {
         assert.doesNotMatch(press, /markLiveEdge/);
         assert.match(press, /state\.activeMode === 'calibrate'/);
         assert.match(press, /countManualEdge\(\)/);
-        assert.match(press, /pauseSession\(null, 'edged'\)/);
+        assert.doesNotMatch(press, /pauseSession\(null, 'edged'\)/);
         assert.doesNotMatch(app, /pressEdged\('handy'\)/);
         assert.match(app, /function notePauseForLiveCalibration/);
         assert.match(app, /notePauseForLiveCalibration\(source\)/);

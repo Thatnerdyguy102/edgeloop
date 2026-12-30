@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.4
+
+- **Resume after a pause starts in the edge slowdown.** The on-screen resume button and the Handy power button bring the session back at the edge crawl for a few seconds, even if heart rate and HRV are below the limits. After that, the normal release speeds it up only if the sensors are still far from the edge. If the edge setting is Full Stop, this resume uses the crawl instead of stopping.
+- **The on-screen Edged button no longer pauses the session.** It counts the edge and slows the running session, and it does not need Resume. The original EdgeLoop Edged button did put the session into the paused state without adding to the pause counter. It still does not feed live calibration.
+
 ## 1.1.4.33-fork.3
 
 - **The screen says what triggered the last edge.** Under the edge count it shows HR, HRV, HR + HRV, or Manual. The session log keeps that source on the samples.

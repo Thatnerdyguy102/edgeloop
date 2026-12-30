@@ -618,6 +618,8 @@ function countManualEdge() {
     const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
     if (!live || state.settleSecondsLeft > 0 || state.isEdged) return;
     state.isEdged = true;
+    state.manualEdgeSlow = true;
+    state.manualEdgeHoldUntil = Date.now() + 5000;
     commitEdge({ countNnn: false, source: 'manual' });
     if (state.gameMode === 'nnn') noteNnnEdge();
     syncTelemetry();
@@ -1318,6 +1320,9 @@ function updateEngine() {
         sessionStatus: state.sessionStatus,
         rampdownSecondsLeft: state.rampdownSecondsLeft,
         isEdged: state.isEdged,
+        holdResumeEdge: Boolean(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0))
+            || Boolean(state.manualEdgeSlow && Date.now() < (state.manualEdgeHoldUntil || 0)),
+        forceEdgeSlow: Boolean(state.manualEdgeSlow) || Boolean(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
         orgasmMode: state.orgasmMode,
         orgasmBoost: state.orgasmMode ? state.orgasmBoost : 0,
         gamma: advancedSettings.gammaCurve,
@@ -1334,7 +1339,7 @@ function updateEngine() {
         cadenceBreathing: advancedSettings.cadenceBreathing,
         milkingWave: advancedSettings.milkingWave,
         stallGuardEngaged: state.stallGuardEngaged,
-        ceilingBehaviour: advancedSettings.ceilingBehaviour,
+        ceilingBehaviour: state.resumeEdgeRecovery && advancedSettings.ceilingBehaviour === 'stop' ? 'crawl' : advancedSettings.ceilingBehaviour,
         crawlSpeed: clampCrawlPercent(advancedSettings.crawlPercent),
         edgeHoldPercent: advancedSettings.edgeHoldPercent,
         ruinHoldSeconds: state.ruinHoldSeconds,
@@ -1414,6 +1419,11 @@ function updateEngine() {
     }
 
     state.isEdged = result.isEdged;
+    if (state.resumeEdgeRecovery) {
+        if (Date.now() < (state.resumeEdgeHoldUntil || 0)) state.isEdged = true;
+        else if (!state.isEdged) state.resumeEdgeRecovery = false;
+    }
+    if (state.manualEdgeSlow && !state.isEdged) state.manualEdgeSlow = false;
     state.strokerSpeed = result.primaryPercent;
     state.prostateSpeed = result.secondaryPercent;
     state.strokeMin = result.strokeMinPercent;
@@ -2705,7 +2715,16 @@ function startOrResumeSession() {
         resumingRampdown = state.resumeStatus === 'RAMPDOWN' && state.rampdownSecondsLeft > 0;
     }
     const liveFreshStart = state.sessionStatus === 'IDLE';
+    const resumingPause = state.sessionStatus === 'PAUSED' && !resumingRampdown;
     state.sessionStatus = resumingRampdown ? 'RAMPDOWN' : 'RUNNING';
+    if (resumingPause) {
+        // Resume after a pause starts in the edge slowdown, even if the
+        // sensors are not at the limits. It holds that for a few seconds,
+        // then the normal release decides whether to speed back up.
+        state.isEdged = true;
+        state.resumeEdgeRecovery = true;
+        state.resumeEdgeHoldUntil = Date.now() + 5000;
+    }
     if (liveFreshStart && liveCalibration.enabled) {
         ensureLiveLogging();
         syncLiveCalibration(liveCalibration, currentLiveContext().ctx);
@@ -2775,10 +2794,8 @@ document.getElementById('edgedBtn')?.addEventListener('click', () => {
         return;
     }
     countManualEdge();
-    const finishing = state.orgasmMode || state.settleSecondsLeft > 0 || state.sessionStatus === 'IDLE';
-    if (!finishing && (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN')) {
-        pauseSession(null, 'edged');
-    }
+    // Count the edge and let the running session use the edge slowdown.
+    // Do not pause: the wearer cools off with the pause button instead.
     checkReadiness();
     syncTelemetry();
     updateEngine();

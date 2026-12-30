@@ -243,6 +243,8 @@ export function calculateEngineOutputs({
     sessionStatus,
     rampdownSecondsLeft,
     isEdged,
+    holdResumeEdge = false,
+    forceEdgeSlow = false,
     orgasmMode,
     // Seconds since Force Orgasm was armed. The ceiling already climbs 1 BPM
     // per second from this; the motors ramp on the same clock.
@@ -363,7 +365,7 @@ export function calculateEngineOutputs({
                 newEdgeTriggered = true;
                 nextIsEdged = true;
             }
-        } else if (!orgasmMode && hasReleasedEdge(edgeSource, maxHr, maxHr)) {
+        } else if (!orgasmMode && !holdResumeEdge && hasReleasedEdge(edgeSource, maxHr, maxHr)) {
             nextIsEdged = false;
         }
     } else {
@@ -378,7 +380,7 @@ export function calculateEngineOutputs({
                 newEdgeTriggered = true;
                 nextIsEdged = true;
             }
-        } else if (!orgasmMode && combined.release) {
+        } else if (!orgasmMode && !holdResumeEdge && combined.release) {
             nextIsEdged = false;
         }
     }
@@ -459,6 +461,10 @@ export function calculateEngineOutputs({
 
     // Stall guard only ever cuts the PRIMARY stroker: the secondary
     // channel keeps whatever the mode gives it at the ceiling.
+    // A counted or resumed edge slows the running session even when the
+    // pulse itself is below the pullback mark.
+    if (forceEdgeSlow && nextIsEdged && !orgasmMode) atPullback = true;
+
     const teaseArgs = {
         mode: teaseMode,
         rawProgress: clamp((hr - minHr) / span, 0, 1),
