@@ -12,15 +12,30 @@ const BASE_MAX = 180;
 const MARGIN = 10;
 
 // Pure: the BPM range the y-axis covers for the given guide lines.
+// Resting sits about 15% up from the bottom and the max line about 85% up,
+// so the range between them uses most of the graph and a dip below resting
+// or a rise above max is still visible.
 export function computeChartScale(minHr, maxHr, triggerHr) {
-    let lo = BASE_MIN;
-    let hi = BASE_MAX;
-    if (Number.isFinite(minHr)) lo = Math.min(lo, minHr - MARGIN);
-    if (Number.isFinite(maxHr)) hi = Math.max(hi, maxHr + MARGIN);
-    if (Number.isFinite(triggerHr)) hi = Math.max(hi, triggerHr + MARGIN);
-    lo = Math.max(0, Math.floor(lo));
-    hi = Math.ceil(hi);
-    if (hi - lo < 20) hi = lo + 20;
+    if (!Number.isFinite(minHr) || !Number.isFinite(maxHr) || maxHr <= minHr) {
+        let lo = BASE_MIN;
+        let hi = BASE_MAX;
+        if (Number.isFinite(minHr)) lo = Math.min(lo, minHr - MARGIN);
+        if (Number.isFinite(maxHr)) hi = Math.max(hi, maxHr + MARGIN);
+        if (Number.isFinite(triggerHr)) hi = Math.max(hi, triggerHr + MARGIN);
+        lo = Math.max(0, Math.floor(lo));
+        hi = Math.ceil(hi);
+        if (hi - lo < 20) hi = lo + 20;
+        return { lo, hi };
+    }
+    const span = (maxHr - minHr) / 0.7;
+    let lo = minHr - span * 0.15;
+    let hi = maxHr + span * 0.15;
+    if (Number.isFinite(triggerHr)) {
+        if (triggerHr > hi) hi = triggerHr + span * 0.05;
+        if (triggerHr < lo) lo = triggerHr - span * 0.05;
+    }
+    lo = Math.max(0, lo);
+    if (hi - lo < 8) hi = lo + 8;
     return { lo, hi };
 }
 
@@ -76,7 +91,13 @@ export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr, hrv
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const { lo, hi } = computeChartScale(minHr, maxHr, triggerHr);
+    let { lo, hi } = computeChartScale(minHr, maxHr, triggerHr);
+    const samplesForScale = Array.isArray(history) ? history.slice(-CHART_SAMPLES) : [];
+    for (const val of samplesForScale) {
+        if (!Number.isFinite(val)) continue;
+        if (val < lo) lo = Math.max(0, val - 1);
+        if (val > hi) hi = val + 1;
+    }
     const scaleY = (val) => height - ((val - lo) / (hi - lo)) * height;
 
     ctx.lineWidth = 1;

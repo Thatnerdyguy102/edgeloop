@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.8
+
+- **The heart-rate graph focuses on your range.** Resting sits about 15% up from the bottom and the max line about 85% up, so small changes between them are easier to see. HRV keeps its own scale.
+
 ## 1.1.4.33-fork.7
 
 - **Endless hides Climax, Soft Landing, and Strict Denial.** Those timer endings stay in the Session Endgame list for Fixed and Mystery. With Endless and no other endgame, the selected ending reads No endgame. Survival, Edge Training, The Oracle, and No Nut November can still be selected.

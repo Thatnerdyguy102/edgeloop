@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { computeChartScale, shouldDrawPullbackLine, CHART_SAMPLES } from './chart.js';
 
 describe('computeChartScale', () => {
-    it('keeps the classic 50-180 window for ordinary limits', () => {
-        assert.deepEqual(computeChartScale(70, 140), { lo: 50, hi: 180 });
+    it('places resting near 15% and max near 85% of the graph', () => {
+        const scale = computeChartScale(60, 90);
+        const span = scale.hi - scale.lo;
+        assert.ok(Math.abs((60 - scale.lo) / span - 0.15) < 0.01);
+        assert.ok(Math.abs((90 - scale.lo) / span - 0.85) < 0.01);
     });
 
     it('extends the top so a Climax HR above 180 stays on the chart', () => {
         const scale = computeChartScale(70, 195);
-        assert.ok(scale.hi >= 195 + 5, 'ceiling guide line must sit inside the scale');
-        assert.equal(scale.lo, 50);
+        assert.ok(scale.hi >= 195, 'ceiling guide line must sit inside the scale');
+        assert.ok(scale.lo < 70);
     });
 
     it('extends the top for an overshoot trigger above the typed climax', () => {
@@ -21,7 +24,7 @@ describe('computeChartScale', () => {
     it('extends the bottom for a very low resting HR', () => {
         const scale = computeChartScale(40, 140);
         assert.ok(scale.lo < 40);
-        assert.equal(scale.hi, 180);
+        assert.ok(scale.hi > 140);
     });
 
     it('tolerates non-finite limits', () => {
