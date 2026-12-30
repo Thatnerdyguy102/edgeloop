@@ -4764,6 +4764,9 @@ function setDurationMode(mode) {
     paramFixedContainer?.classList.toggle('hidden', mode !== 'fixed');
     paramRangeContainer?.classList.toggle('hidden', mode !== 'range');
     paramEndlessContainer?.classList.toggle('hidden', mode !== 'endless');
+    document.getElementById('timerEnding')?.classList.toggle('hidden', mode === 'endless');
+    document.getElementById('endlessEndgameNote')?.classList.toggle('hidden', mode !== 'endless');
+    document.getElementById('endgameDetail')?.classList.toggle('hidden', mode === 'endless');
     validateDurationInputs();
     updateTimerDisplay();
 }

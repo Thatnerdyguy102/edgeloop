@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.6
+
+- **Session length and window sit with Play Style.** They are no longer on the heart-rate card, so the controls, heart-rate and HRV settings, and the graph are closer together.
+- **Endless hides the timer endings.** Climax, Soft Landing, and Strict Denial stay available for Fixed and Mystery. Endless runs until you stop it, so those timer endings do not apply.
+
 ## 1.1.4.33-fork.5
 
 - **Edged makes a smaller live-calibration adjustment than pause.** When live calibration is on, the on-screen Edged button tunes this session's thresholds by half the pause step. It still does not pause the session.
