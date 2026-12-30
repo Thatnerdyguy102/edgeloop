@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.13
+
+- **Handy left and right speed buttons move intensity by 10%.** Each detected increase raises the intensity slider by 10, and each detected decrease lowers it by 10, whether the device was already slow or fast.
+
 ## 1.1.4.33-fork.12
 
 - **Handy battery percentage can show.** The battery event arrives as a named event, and the charge level sits one level deeper in that message than EdgeLoop was reading. The level is now read from there.

@@ -156,38 +156,27 @@ export function intensityScale(intensity) {
     return 0.5 + clampIntensity(intensity) / 100;
 }
 
-// Find the session intensity that turns the speed EdgeLoop last sent into
-// the speed the device now reports. Works from the ratio of the two, so the
-// base speed, the Handy cap and climax lifts cancel out.
+// A left/right speed button is one step. The size of the speed change
+// depends on how fast the device already is, so it is not used as the
+// intensity amount. Each detected increase raises intensity by 10, and
+// each detected decrease lowers it by 10.
 // Returns { intensity, exact } or null when it cannot be mapped.
-export function intensityForDeviceSpeed({ lastSent, device, current, slowest = 0, fastest = 100 }) {
+export function intensityForDeviceSpeed({ lastSent, device, current }) {
     if (!finite(lastSent) || !finite(device) || !(lastSent > 0) || device < 0) return null;
-    let lo = clamp(Math.round(Number(slowest) || 0), 0, 100);
-    let hi = clamp(Math.round(Number.isFinite(Number(fastest)) ? Number(fastest) : 100), 0, 100);
-    if (hi < lo) [lo, hi] = [hi, lo];
-    const unwindow = (v) => (lo === 0 && hi === 100) ? v : (hi > lo ? ((v - lo) / (hi - lo)) * 100 : v);
-    const a = unwindow(lastSent);
-    const b = unwindow(device);
-    if (!(a > 0) || !(b >= 0)) return null;
-    const ratio = b / a;
-    const scale = intensityScale(current) * ratio;
-    let intensity = Math.round((scale - 0.5) * 100);
-    let exact = true;
-    if (intensity < 0 || intensity > 100) { exact = false; intensity = clamp(intensity, 0, 100); }
-    if (device >= 100 && ratio > 1) exact = false;
-    return { intensity, exact };
+    if (Math.round(device) === Math.round(lastSent)) return null;
+    const step = device > lastSent ? 10 : -10;
+    const intensity = clamp(Math.round(Number(current) || 0) + step, 0, 100);
+    return { intensity, exact: true };
 }
 
-// Same idea for beat-sync playback rate: the buttons scale the rate away
-// from 1.0, and that factor scales the intensity.
+// Beat-sync left/right changes the playback rate away from 1.0. Direction
+// is the step: faster is +10 intensity, slower is -10.
 export function intensityForPlaybackRate({ rate, current }) {
     if (!finite(rate) || !(rate > 0)) return null;
     if (Math.abs(rate - 1) < 0.001) return null;
-    const scale = intensityScale(current) * rate;
-    let intensity = Math.round((scale - 0.5) * 100);
-    let exact = true;
-    if (intensity < 0 || intensity > 100) { exact = false; intensity = clamp(intensity, 0, 100); }
-    return { intensity, exact };
+    const step = rate > 1 ? 10 : -10;
+    const intensity = clamp(Math.round(Number(current) || 0) + step, 0, 100);
+    return { intensity, exact: true };
 }
 
 export function setSessionIntensity(s, intensity) {

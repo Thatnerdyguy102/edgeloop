@@ -70,27 +70,24 @@ describe('Handy session speed as intensity', () => {
     };
     const speedAt = (intensity) => calculateEngineOutputs({ ...running, intensityValue: intensity }).primaryPercent;
 
-    it('maps a device speed change onto the intensity that reproduces it', () => {
-        const before = speedAt(50);
-        const target = speedAt(70);
-        assert.ok(target > before);
-        const mapped = intensityForDeviceSpeed({ lastSent: before, device: target, current: 50 });
-        assert.ok(Math.abs(mapped.intensity - 70) <= 2, `got ${mapped.intensity}`);
-        assert.ok(Math.abs(speedAt(mapped.intensity) - target) <= 1);
+    it('maps a faster device speed to a 10 point intensity increase', () => {
+        const mapped = intensityForDeviceSpeed({ lastSent: 20, device: 80, current: 50 });
+        assert.equal(mapped.intensity, 60);
+        const small = intensityForDeviceSpeed({ lastSent: 70, device: 74, current: 12 });
+        assert.equal(small.intensity, 22);
     });
 
-    it('maps a slower device speed to a lower intensity', () => {
-        const before = speedAt(50);
-        const target = speedAt(20);
-        const mapped = intensityForDeviceSpeed({ lastSent: before, device: target, current: 50 });
-        assert.ok(mapped.intensity < 50);
-        assert.ok(Math.abs(speedAt(mapped.intensity) - target) <= 1);
+    it('maps a slower device speed to a 10 point intensity decrease', () => {
+        const mapped = intensityForDeviceSpeed({ lastSent: 80, device: 15, current: 50 });
+        assert.equal(mapped.intensity, 40);
+        const floor = intensityForDeviceSpeed({ lastSent: 30, device: 5, current: 4 });
+        assert.equal(floor.intensity, 0);
     });
 
     it('maps a beat-sync playback rate change and ignores rate 1', () => {
         assert.equal(intensityForPlaybackRate({ rate: 1, current: 50 }), null);
-        assert.equal(intensityForPlaybackRate({ rate: 1.2, current: 50 }).intensity, 70);
-        assert.equal(intensityForPlaybackRate({ rate: 0.8, current: 50 }).intensity, 30);
+        assert.equal(intensityForPlaybackRate({ rate: 1.2, current: 50 }).intensity, 60);
+        assert.equal(intensityForPlaybackRate({ rate: 0.8, current: 50 }).intensity, 40);
     });
 });
 
