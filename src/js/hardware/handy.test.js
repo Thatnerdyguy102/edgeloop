@@ -663,12 +663,12 @@ describe('handy driver', () => {
         routes['PUT /slide'] = jsonResponse({ result: 1 });
         dispatchHandy(50, 0, 100, true, 0, 100);
         await tick(5);
-        assert.equal(notices.length, 1);
-        assert.match(notices[0], /rounded down/);
-        assert.match(notices[0], /5-95%/);
+        const rounded = notices.filter((m) => /rounded down/.test(m));
+        assert.equal(rounded.length, 1);
+        assert.match(rounded[0], /5-95%/);
         dispatchHandy(50, 10, 90, true, 0, 100);
         await tick(5);
-        assert.equal(notices.length, 1, 'the same news every tick is not news');
+        assert.equal(notices.filter((m) => /rounded down/.test(m)).length, 1, 'the same news every tick is not news');
     });
 
     it('names a HAMP fault instead of leaving a dead toy unexplained', async () => {
@@ -676,9 +676,9 @@ describe('handy driver', () => {
         routes['PUT /hamp/velocity'] = jsonResponse({ error: { code: 3000, message: 'HampError' } });
         dispatchHandy(50, 0, 100, true, 0, 100);
         await tick(5);
-        assert.equal(notices.length, 1);
-        assert.match(notices[0], /HAMP error 3000/);
-        assert.match(notices[0], /obstruction/i);
+        const faults = notices.filter((m) => /HAMP error 3000/.test(m));
+        assert.equal(faults.length, 1);
+        assert.match(faults[0], /obstruction/i);
         // Explaining a refusal is all it does: the existing offline counter
         // is still the only thing that decides when to give up on the link.
         assert.equal(offline.length, 0);

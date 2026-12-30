@@ -20,13 +20,14 @@
 // reports failures through the error handler installed by app.js.
 
 import { parseSlideRead, parseVelocityRead, parseModeRead, parseHampState, HANDY_MODE_HRPP, HANDY_MODE_HAMP, HANDY_MODE_HSP } from '../handy-session.js';
-import { HANDY_V3_BASE, v3Headers } from './handy-hsp-protocol.js';
+import { HANDY_V3_BASE, v3Headers, strokeBody, unwrapResult } from './handy-hsp-protocol.js';
 
 import {
     HANDY_API_BASE,
     HANDY_MODE,
     HANDY_DEFAULT_END_MARGIN,
     applyEndMargin,
+    endMarginWindow,
     classifyHandyResponse,
     clampVelocity,
     describeDeviceStop,
@@ -113,11 +114,37 @@ let modeReadUnsupported = false;
 // EdgeLoop's stroke for the new range straight away.
 let strokeResendWanted = false;
 let buttonChangeAdoptedAt = 0;
-// The range the wearer set with the up/down buttons. While this is set,
-// EdgeLoop must not PUT /slide with its own pattern stroke, because on the
-// normal connection /slide is that same window. Cleared when a new session
-// starts or the session ends.
-let buttonHeldRange = null;
+// Stroke control for normal sessions.
+//   'unknown' - not checked yet for this connection
+//   'v3'      - API v3: the session travel envelope (with the end-stop
+//               margin) is the global window, PUT/GET /slider/stroke, which
+//               the up/down buttons change; the pattern stroke is the
+//               HAMP-specific stroke, PUT /hamp/stroke, a 0-1 fraction of
+//               that window. The two never overwrite each other.
+//   'v2'      - API v3 is not available: the v2 PUT /slide carries the
+//               pattern stroke as before, so the pattern stays dynamic. The
+//               device then has one stroke setting, so a range set with the
+//               buttons is replaced by the next pattern stroke. Reported,
+//               never hidden by freezing the pattern.
+let strokeControl = 'unknown';
+let strokeProbe = null;
+let strokeFallbackNotified = false;
+// The global window last sent (percent), and the HAMP stroke last sent (0-1).
+let lastGlobalSent = null;
+let lastLocalSent = null;
+// Global window the range buttons set, kept until the session envelope
+// changes again or the session starts over.
+let heldGlobal = null;
+let heldEnv = null;
+let heldEnvPending = false;
+let globalSendInFlight = 0;
+let lastGlobalSendAt = 0;
+let globalSeq = 0;
+let globalHistory = [];
+// Bumped whenever the HAMP stroke must be sent again (after a start, a stop,
+// a new connection), because the device may have reset it.
+let localResendWanted = true;
+let hampStrokeUnsupported = false;
 // A speed read that differs from what EdgeLoop sent is adopted only if the
 // next read still shows that same different speed. A pattern speed change
 // that the device has not applied yet goes away on the next read.
@@ -561,7 +588,7 @@ export async function connectHandy(key) {
     lastModeReadAt = 0;
     slideHistory = [];
     velocityHistory = [];
-    buttonHeldRange = null;
+    resetStrokeControl();
     pendingSpeedRead = null;
     lastKnownMode = null;
     powerStoppedSeen = 0;
@@ -599,6 +626,7 @@ export function disconnectHandy() {
     handyLastStrokeSent = { min: -1, max: -1 };
     handyLastVelocitySent = -1;
     deviceHeldRange = null;
+    resetStrokeControl();
     stopDeviceReads();
     resetDeviceNotices();
     if (!wasConnected || !key) return Promise.resolve(true);
@@ -685,6 +713,11 @@ async function startHamp(velocity, rangeConfirmed = Promise.resolve(true)) {
         handyIsHampRunning = true;
         handyMotionUnknown = false;
         ownStartAt = Date.now();
+        // Start enters HAMP; make sure the HAMP stroke is the pattern stroke
+        // after it, in case entering HAMP reset it.
+        if (strokeControl === 'v3' && lastLocalSent && !hspOwnsDevice()) {
+            sendHampStroke({ ...lastLocalSent }, key).catch(() => {});
+        }
         sendVelocity(handyPendingVelocity);
     } catch (e) {
         if (generation !== commandGeneration) {
@@ -714,6 +747,173 @@ function sendVelocity(velocity) {
         // leave the device stuck at the previous speed.
         handyLastVelocitySent = -1;
     });
+}
+
+
+// One API v3 call for stroke control. Resolves { ok, status, body } and never
+// throws. Read-backs and probes pass countFailure false.
+async function v3Request(path, { method = 'GET', body = undefined, key = handyKey } = {}) {
+    const appId = typeof handlers.getAppId === 'function' ? handlers.getAppId() : '';
+    if (!appId || !key || typeof fetch !== 'function') return { ok: false, status: 0, body: null, reason: 'no Application ID' };
+    const init = { method, headers: v3Headers(appId, key, { json: body !== undefined }) };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    let abortTimer = null;
+    if (typeof AbortController === 'function') {
+        const controller = new AbortController();
+        init.signal = controller.signal;
+        abortTimer = setTimeout(() => controller.abort(), HANDY_TIMINGS.requestTimeoutMs);
+    }
+    try {
+        const res = await fetch(`${HANDY_V3_BASE}${path}`, init);
+        let data = null;
+        try { data = await res.json(); } catch (e) { data = null; }
+        const failed = !res.ok || (data && typeof data === 'object' && data.error);
+        if (failed) {
+            const msg = data && data.error ? (data.error.message || data.error.name || 'error') : `HTTP ${res.status}`;
+            return { ok: false, status: res.status, body: data, reason: `${msg} (v3 ${path})` };
+        }
+        return { ok: true, status: res.status, body: data, reason: '' };
+    } catch (e) {
+        return { ok: false, status: 0, body: null, reason: `${e && e.name === 'AbortError' ? 'timed out' : 'network error'} (v3 ${path})` };
+    } finally {
+        if (abortTimer !== null) clearTimeout(abortTimer);
+    }
+}
+
+// A v3 stroke reply ({ result: { min, max } } as fractions 0-1) in percent.
+function parseV3Stroke(body) {
+    const r = unwrapResult(body);
+    if (!r || typeof r !== 'object') return null;
+    const min = Number(r.min);
+    const max = Number(r.max);
+    if (r.min === undefined || r.max === undefined || r.min === null || r.max === null) return null;
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
+    if (min < 0 || max > 1.0001 || max <= min) return null;
+    return { min: Math.round(min * 1000) / 10, max: Math.round(max * 1000) / 10 };
+}
+
+function firmwareMajor() {
+    const fw = handyInfo && (handyInfo.fwVersion ?? handyInfo.firmwareVersion ?? handyInfo.fw_version);
+    const m = /^(\d+)/.exec(String(fw ?? '').trim());
+    return m ? Number(m[1]) : null;
+}
+
+function resetStrokeControl() {
+    strokeControl = 'unknown';
+    strokeProbe = null;
+    strokeFallbackNotified = false;
+    lastGlobalSent = null;
+    lastLocalSent = null;
+    heldGlobal = null;
+    heldEnv = null;
+    heldEnvPending = false;
+    globalHistory = [];
+    localResendWanted = true;
+    hampStrokeUnsupported = false;
+}
+
+function useV2Stroke(reason) {
+    strokeControl = 'v2';
+    logHandy({ kind: 'stroke-control', control: 'v2', reason });
+    if (!strokeFallbackNotified) {
+        strokeFallbackNotified = true;
+        callHandler('onNotice', `The newer Handy connection is not available for stroke control (${reason}). The pattern stroke stays dynamic, but this Handy connection has one stroke setting, so a range set with the up/down buttons is replaced by the next pattern stroke.`);
+    }
+}
+
+// Decide once per connection whether normal sessions can use the v3 split
+// between the global stroke and the HAMP stroke. Exported for tests.
+export function ensureStrokeControl(key = handyKey) {
+    if (strokeControl !== 'unknown') return Promise.resolve(strokeControl);
+    if (strokeProbe) return strokeProbe;
+    const probe = (async () => {
+        const major = firmwareMajor();
+        if (major !== null && major < 4) {
+            useV2Stroke(`firmware ${major} is older than firmware 4`);
+            return strokeControl;
+        }
+        const res = await v3Request('/slider/stroke', { key });
+        if (!handyConnected || handyKey !== key) return strokeControl;
+        if (res.ok && parseV3Stroke(res.body)) {
+            strokeControl = 'v3';
+            logHandy({ kind: 'stroke-control', control: 'v3', reason: 'global stroke and HAMP stroke are separate' });
+        } else {
+            useV2Stroke(res.ok ? 'the global stroke could not be read' : res.reason);
+        }
+        return strokeControl;
+    })();
+    strokeProbe = probe;
+    probe.finally(() => { if (strokeProbe === probe) strokeProbe = null; });
+    return probe;
+}
+
+export function getStrokeControl() {
+    return strokeControl;
+}
+
+function matchesRecentGlobal(dev) {
+    const now = Date.now();
+    return globalHistory.some((h) => now - h.at <= SENT_HISTORY_MS
+        && Math.abs(dev.min - h.min) <= READ_TOLERANCE && Math.abs(dev.max - h.max) <= READ_TOLERANCE);
+}
+
+// PUT v3 /slider/stroke: the global window. Resolves true when accepted.
+function sendGlobalStroke(window) {
+    lastGlobalSent = { min: window.min, max: window.max };
+    lastGlobalSendAt = Date.now();
+    globalSeq += 1;
+    remember(globalHistory, { min: window.min, max: window.max });
+    globalSendInFlight += 1;
+    return v3Request('/slider/stroke', { method: 'PUT', body: strokeBody(window) }).then((res) => {
+        globalSendInFlight -= 1;
+        lastGlobalSendAt = Date.now();
+        if (!res.ok) {
+            logHandy({ kind: 'api-error', path: 'v3 /slider/stroke', message: res.reason });
+            lastGlobalSent = null;
+            return false;
+        }
+        return true;
+    });
+}
+
+// The pattern stroke as a fraction of the global window.
+export function localHampStroke(pattern, global) {
+    const span = global.max - global.min;
+    if (!(span > 0)) return { min: 0, max: 1 };
+    const round = (v) => Math.round(Math.max(0, Math.min(1, v)) * 10000) / 10000;
+    let lo = round((pattern.min - global.min) / span);
+    let hi = round((pattern.max - global.min) / span);
+    if (lo > hi) [lo, hi] = [hi, lo];
+    return { min: lo, max: hi };
+}
+
+function sameLocal(a, b) {
+    return a && b && Math.abs(a.min - b.min) < 0.0005 && Math.abs(a.max - b.max) < 0.0005;
+}
+
+// PUT v3 /hamp/stroke: the pattern stroke inside the global window. The
+// setter needs HAMP entered; if it is refused, HAMP is entered with
+// GET /hamp/state (unless the device is in its built-in patterns) and the
+// stroke is sent once more. Never written to the global window.
+async function sendHampStroke(local, key = handyKey) {
+    lastLocalSent = { ...local };
+    let res = await v3Request('/hamp/stroke', { method: 'PUT', body: { min: local.min, max: local.max }, key });
+    if (!res.ok && !patternModeSeen && handyConnected && handyKey === key) {
+        const entered = await v3Request('/hamp/state', { key });
+        if (entered.ok) res = await v3Request('/hamp/stroke', { method: 'PUT', body: { min: local.min, max: local.max }, key });
+    }
+    if (!res.ok) {
+        lastLocalSent = null;
+        logHandy({ kind: 'api-error', path: 'v3 /hamp/stroke', message: res.reason });
+        if (!hampStrokeUnsupported) {
+            hampStrokeUnsupported = true;
+            callHandler('onNotice', `The Handy did not accept the pattern stroke on the newer connection (${res.reason}). The travel envelope set by the range buttons is kept.`);
+        }
+        return false;
+    }
+    hampStrokeUnsupported = false;
+    logHandy({ kind: 'stroke-sent', control: 'v3', hampStroke: { ...local }, global: lastGlobalSent ? { ...lastGlobalSent } : null });
+    return true;
 }
 
 // PUT /slide. Resolves true when the API accepted the range, false when it
@@ -785,7 +985,39 @@ export async function readDeviceButtons() {
         if (patternModeSeen || (lastKnownMode !== null && lastKnownMode !== HANDY_MODE_HAMP)) return;
         let adopted = false;
         const now = Date.now();
-        if (slideSendInFlight === 0 && handyLastStrokeSent.min >= 0 && !slideRounded && now - lastSlideSendAt > READ_SETTLE_MS) {
+        if (strokeControl === 'unknown') await ensureStrokeControl(key);
+        if (!handyConnected || handyKey !== key) return;
+        if (strokeControl === 'v3' && !hspOwnsDevice() && globalSendInFlight === 0 && lastGlobalSent && now - lastGlobalSendAt > READ_SETTLE_MS) {
+            // v3: the up/down buttons change the global window. Compare it
+            // with the global window EdgeLoop sent, never with the pattern
+            // stroke, which lives in the HAMP stroke.
+            const seq = globalSeq;
+            const sent = { ...lastGlobalSent };
+            const res = await v3Request('/slider/stroke', { key });
+            const dev = res.ok ? parseV3Stroke(res.body) : null;
+            const stable = seq === globalSeq && globalSendInFlight === 0;
+            if (dev && handyConnected && handyKey === key && handyIsHampRunning && stable
+                && (Math.abs(dev.min - sent.min) > READ_TOLERANCE || Math.abs(dev.max - sent.max) > READ_TOLERANCE)
+                && !matchesRecentGlobal(dev)) {
+                logHandy({ kind: 'stroke-readback', control: 'v3', device: { min: dev.min, max: dev.max }, sent });
+                if (typeof handlers.onDeviceStroke === 'function') {
+                    try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
+                }
+                // The device keeps the window the buttons set. The next
+                // dispatch sends the session envelope the buttons moved it
+                // to, and the pattern stroke keeps going to /hamp/stroke.
+                adopted = true;
+                lastGlobalSent = { min: dev.min, max: dev.max };
+                // Keep the window the buttons set. The session envelope,
+                // after the end-stop margin, is not always the same numbers,
+                // so recomputing it would overwrite the button window.
+                heldGlobal = { min: dev.min, max: dev.max };
+                heldEnv = null;
+                heldEnvPending = true;
+                remember(globalHistory, { min: dev.min, max: dev.max });
+                buttonChangeAdoptedAt = Date.now();
+            }
+        } else if (strokeControl !== 'v3' && slideSendInFlight === 0 && handyLastStrokeSent.min >= 0 && !slideRounded && now - lastSlideSendAt > READ_SETTLE_MS) {
             // Compare with what had been sent when the read STARTED. A new
             // stroke sent while the read waited must not be compared with a
             // reply that describes the stroke before it.
@@ -802,14 +1034,12 @@ export async function readDeviceButtons() {
                 if (typeof handlers.onDeviceStroke === 'function') {
                     try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
                 }
-                // Do not resend anything now: the range the buttons set
-                // stays on the device. EdgeLoop's next stroke goes out
-                // placed in the new session range when that stroke changes.
-                // Taking the button range as the last sent one keeps a
-                // later read of it from being adopted twice.
+                // v2 fallback: the session range moves by the same amount
+                // and the next pattern stroke goes out placed in it, so the
+                // pattern stays dynamic. Taking the button range as the last
+                // sent one keeps a later read of it from being adopted twice.
                 adopted = true;
                 handyLastStrokeSent = { min: dev.min, max: dev.max };
-                buttonHeldRange = { min: dev.min, max: dev.max };
                 remember(slideHistory, { min: dev.min, max: dev.max });
                 buttonChangeAdoptedAt = Date.now();
             } else if (dev && !stable) {
@@ -1011,9 +1241,16 @@ function finiteRange(r) {
 // `endMargin` is the wearer's end-stop margin in percent of travel (0 = off):
 // it can only inset the normalised range, never widen it, so the envelope
 // still bounds everything that reaches the device.
+// A new session starts, or the session ends: forget pending button reads
+// and send the global window and the HAMP stroke again on the next dispatch.
 export function clearButtonHeldRange() {
-    buttonHeldRange = null;
     pendingSpeedRead = null;
+    lastGlobalSent = null;
+    lastLocalSent = null;
+    heldGlobal = null;
+    heldEnv = null;
+    heldEnvPending = false;
+    localResendWanted = true;
 }
 
 export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false, envMin = 0, envMax = 100, endMargin = HANDY_DEFAULT_END_MARGIN) {
@@ -1031,12 +1268,28 @@ export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false,
             stopWithRetry(handyKey).catch(() => {});
             handyLastStrokeSent = { min: -1, max: -1 };
             deviceHeldRange = null;
+            // A stop may reset the HAMP stroke; send it again before moving.
+            localResendWanted = true;
         }
         return;
     }
 
     // A reconnect is stopping this device before replacing it: no motion.
     if (handySwitching) return;
+
+    if (strokeControl === 'unknown' && !hspOwnsDevice()) {
+        // Not known yet which stroke control this Handy supports: find out
+        // before any stroke is sent, then dispatch again.
+        ensureStrokeControl(handyKey).then(() => {
+            if (handyConnected) dispatchHandy(primarySpeed, strokeMin, strokeMax, true, envMin, envMax, endMargin);
+        }).catch(() => {});
+        return;
+    }
+
+    if (strokeControl === 'v3' && !hspOwnsDevice()) {
+        dispatchV3Stroke(velocity, strokeMin, strokeMax, force, envMin, envMax, endMargin, now);
+        return;
+    }
 
     const range = applyEndMargin(normalizeSlideRange(strokeMin, strokeMax, envMin, envMax), endMargin);
     const rangeChanged = range.min !== handyLastStrokeSent.min || range.max !== handyLastStrokeSent.max;
@@ -1048,18 +1301,61 @@ export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false,
     // could adopt it, which made the button range creep back.
     const resend = strokeResendWanted;
     strokeResendWanted = false;
-    if (buttonHeldRange) {
-        // Keep the window the buttons set. The pattern stroke is not written
-        // over it. After a pause or stop clears the last sent stroke, put the
-        // button window back once, rather than EdgeLoop's pattern stroke.
-        if (handyLastStrokeSent.min < 0) {
-            handyLastStrokeSend = now;
-            rangeConfirmed = sendSlide(buttonHeldRange);
-        }
-    } else if (force || resend || rangeChanged || handyLastStrokeSent.min < 0) {
+    // v2 fallback: the pattern stroke goes to /slide as it always did, so it
+    // stays dynamic. A range the buttons set is adopted into the session
+    // range, and the pattern stroke is placed inside that range.
+    if (force || resend || rangeChanged || handyLastStrokeSent.min < 0) {
         handyLastStrokeSend = now;
         rangeConfirmed = sendSlide(range);
     }
+
+    // The power button stopped the device and paused the session; nothing
+    // restarts it until the session is resumed.
+    if (powerPausedDevice && sessionPaused()) return;
+    powerPausedDevice = false;
+
+    if (!handyIsHampRunning) {
+        startHamp(velocity, rangeConfirmed);
+    } else {
+        sendVelocity(velocity);
+    }
+}
+
+
+// v3 stroke dispatch. The global window is the session travel envelope with
+// the end-stop margin, sent only when it changes (a range button moves the
+// session envelope, so the next window sent is the one the buttons chose).
+// The pattern stroke is sent as the HAMP stroke, as a fraction of that
+// window, whenever it changes. It is never written to the global window.
+function dispatchV3Stroke(velocity, strokeMin, strokeMax, force, envMin, envMax, endMargin, now) {
+    let global = endMarginWindow(envMin, envMax, endMargin);
+    if (heldGlobal) {
+        if (heldEnvPending) {
+            heldEnv = { min: envMin, max: envMax };
+            heldEnvPending = false;
+        } else if (heldEnv && (Math.abs(envMin - heldEnv.min) > 0.05 || Math.abs(envMax - heldEnv.max) > 0.05)) {
+            // The session envelope changed for a reason other than this
+            // button adoption, so the computed window applies again.
+            heldGlobal = null;
+            heldEnv = null;
+        }
+        if (heldGlobal) global = { ...heldGlobal };
+    }
+    const pattern = applyEndMargin(normalizeSlideRange(strokeMin, strokeMax, envMin, envMax), endMargin);
+    const local = localHampStroke(pattern, global);
+    const waits = [];
+    const globalChanged = !lastGlobalSent
+        || Math.abs(global.min - lastGlobalSent.min) > 0.05 || Math.abs(global.max - lastGlobalSent.max) > 0.05;
+    if (globalChanged) {
+        handyLastStrokeSend = now;
+        waits.push(sendGlobalStroke(global));
+    }
+    const resendLocal = localResendWanted;
+    localResendWanted = false;
+    if (force || resendLocal || !sameLocal(local, lastLocalSent)) {
+        waits.push(sendHampStroke(local));
+    }
+    const rangeConfirmed = waits.length ? Promise.all(waits).then((oks) => oks.every((ok) => ok !== false)) : Promise.resolve(true);
 
     // The power button stopped the device and paused the session; nothing
     // restarts it until the session is resumed.

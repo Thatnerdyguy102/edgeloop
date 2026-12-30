@@ -14,6 +14,7 @@ let speedReports = [];
 let mode = 0;
 let patternCalls = 0;
 let hampState = 2;
+let v3Available = true;
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const sent = (path, method) => calls.filter((c) => c.path === path && c.method === method);
@@ -26,12 +27,24 @@ beforeEach(async () => {
     mode = 0;
     patternCalls = 0;
     hampState = 2;
-    device = { min: 5, max: 95, velocity: 50 };
+    v3Available = true;
+    device = { min: 5, max: 95, velocity: 50, gmin: 0.05, gmax: 0.95, lmin: 0, lmax: 1 };
     globalThis.fetch = async (url, init = {}) => {
         const method = init.method || 'GET';
         const body = init.body ? JSON.parse(init.body) : undefined;
         if (String(url).startsWith(HANDY_V3_BASE)) {
-            calls.push({ path: 'v3/mode', method, body });
+            const path = url.slice(HANDY_V3_BASE.length);
+            calls.push({ path: 'v3' + path, method, body });
+            if (path === '/slider/stroke') {
+                if (!v3Available) return { ok: false, status: 401, json: async () => ({ error: { message: 'Unauthenticated' } }) };
+                if (method === 'PUT') device = { ...device, gmin: body.min, gmax: body.max };
+                return { ok: true, status: 200, json: async () => ({ result: { min: device.gmin, max: device.gmax, min_absolute: 0, max_absolute: 100 } }) };
+            }
+            if (path === '/hamp/stroke') {
+                if (method === 'PUT') device = { ...device, lmin: body.min, lmax: body.max };
+                return { ok: true, status: 200, json: async () => ({ result: { play_state: 1, velocity: 0.5 } }) };
+            }
+            if (path === '/hamp/state') return { ok: true, status: 200, json: async () => ({ result: { play_state: 1, velocity: 0.5 } }) };
             return { ok: true, status: 200, json: async () => ({ result: { mode, mode_session_id: 1 } }) };
         }
         const path = url.slice(HANDY_API_BASE.length);
@@ -73,42 +86,117 @@ async function running() {
 }
 
 describe('Handy button read-back (HAMP)', () => {
-    it('reports a stroke changed on the device and leaves that button range on the device', async () => {
+    it('reads the global window, not the pattern stroke, for the range buttons', async () => {
         await running();
-        device.min = 20; device.max = 70;
+        // Global window 5-95 (envelope 0-100, margin 5). Buttons move it to 15-75.
+        device.gmin = 0.15; device.gmax = 0.75;
         await tick(550);
         await readDeviceButtons();
         assert.equal(strokeReports.length, 1);
-        assert.deepEqual(strokeReports[0].dev, { min: 20, max: 70 });
-        // A later pattern stroke must not overwrite the window the buttons set.
+        assert.deepEqual(strokeReports[0].dev, { min: 15, max: 75 });
+        assert.deepEqual(strokeReports[0].sent, { min: 5, max: 95 });
+    });
+
+    it('keeps sending the dynamic pattern stroke as the HAMP stroke after a range button', async () => {
+        await running();
+        device.gmin = 0.15; device.gmax = 0.75;
+        await tick(550);
+        await readDeviceButtons();
+        assert.equal(strokeReports.length, 1);
+        calls = [];
+        // app.js moves the session envelope to 15-75 and places the pattern inside it.
         dispatchHandy(50, 20, 70, true, 15, 75, 5);
-        dispatchHandy(50, 30, 60);
         await tick(20);
+        dispatchHandy(50, 30, 60, true, 15, 75, 5);
+        await tick(20);
+        dispatchHandy(50, 25, 50, true, 15, 75, 5);
+        await tick(20);
+        // The pattern stroke keeps changing, on /hamp/stroke.
+        const locals = sent('v3/hamp/stroke', 'PUT').map((c) => c.body);
+        assert.ok(locals.length >= 2, JSON.stringify(locals));
+        assert.notDeepEqual(locals[0], locals[locals.length - 1]);
+        // The pattern is never written to the global window or to v2 /slide.
         assert.equal(sent('/slide', 'PUT').length, 0);
-        assert.equal(device.min, 20);
-        assert.equal(device.max, 70);
+        for (const c of sent('v3/slider/stroke', 'PUT')) {
+            assert.deepEqual(c.body, { min: 0.15, max: 0.75 });
+        }
+        assert.equal(device.gmin, 0.15);
+        assert.equal(device.gmax, 0.75);
     });
 
-    it('does not clamp a widened device range back during the read', async () => {
+    it('does not overwrite the button window when the session envelope plus margin differs', async () => {
         await running();
-        device.min = 0; device.max = 100;
+        device.gmin = 0.15; device.gmax = 0.75;
         await tick(550);
         await readDeviceButtons();
         assert.equal(strokeReports.length, 1);
-        assert.deepEqual(strokeReports[0].dev, { min: 0, max: 100 });
-        assert.equal(sent('/slide', 'PUT').length, 0);
+        calls = [];
+        // Delta adoption moves a 0-100 session to 10-80. With margin 5 that
+        // would recompute a 10-80 window and overwrite the 15-75 the buttons set.
+        dispatchHandy(50, 20, 70, true, 10, 80, 5);
+        await tick(20);
+        dispatchHandy(50, 30, 55, true, 10, 80, 5);
+        await tick(20);
+        assert.equal(sent('v3/slider/stroke', 'PUT').length, 0);
+        assert.equal(device.gmin, 0.15);
+        assert.equal(device.gmax, 0.75);
+        assert.ok(sent('v3/hamp/stroke', 'PUT').length >= 1);
     });
 
-    it('does not send EdgeLoop stroke over a range the buttons set', async () => {
+    it('sends the envelope as the global window and the pattern stroke inside it', async () => {
+        dispatchHandy(50, 20, 80, true, 10, 90, 5);
+        await tick(30);
+        assert.deepEqual(sent('v3/slider/stroke', 'PUT').map((c) => c.body), [{ min: 0.1, max: 0.9 }]);
+        // 20-80 inside 10-90 is 0.125-0.875 of the window.
+        assert.deepEqual(sent('v3/hamp/stroke', 'PUT')[0].body, { min: 0.125, max: 0.875 });
+        assert.equal(sent('/slide', 'PUT').length, 0);
+        calls = [];
+        dispatchHandy(50, 30, 60, true, 10, 90, 5);
+        await tick(20);
+        assert.equal(sent('v3/slider/stroke', 'PUT').length, 0, 'an unchanged envelope is not rewritten');
+        assert.deepEqual(sent('v3/hamp/stroke', 'PUT').map((c) => c.body), [{ min: 0.25, max: 0.625 }]);
+    });
+
+    it('does not mistake its own global window for a range button', async () => {
         await running();
+        await tick(550);
+        await readDeviceButtons();
+        assert.equal(strokeReports.length, 0);
+    });
+
+    it('falls back to the dynamic v2 pattern stroke, and says so, when v3 is unavailable', async () => {
+        disconnectHandy();
+        await tick(5);
+        v3Available = false;
+        const noticesSeen = [];
+        setHandyHandlers({ onNotice: (m) => noticesSeen.push(m) });
+        await connectHandy(KEY);
+        calls = [];
+        dispatchHandy(50, 20, 80, true, 0, 100, 5);
+        await tick(30);
+        dispatchHandy(50, 30, 60, true, 0, 100, 5);
+        await tick(30);
+        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), [{ min: 20, max: 80 }, { min: 30, max: 60 }]);
+        assert.equal(sent('v3/hamp/stroke', 'PUT').length, 0);
+        assert.equal(noticesSeen.filter((m) => /newer Handy connection is not available/.test(m)).length, 1);
+        assert.equal(noticesSeen.filter((m) => /pattern stroke stays dynamic/.test(m)).length, 1);
+    });
+
+    it('does not freeze the pattern stroke on the v2 fallback after a range button', async () => {
+        disconnectHandy();
+        await tick(5);
+        v3Available = false;
+        await connectHandy(KEY);
+        dispatchHandy(50, 5, 95, true, 0, 100, 5);
+        await tick(30);
         device.min = 20; device.max = 70;
         await tick(550);
         await readDeviceButtons();
-        dispatchHandy(50, 30, 60);
-        await tick(10);
-        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), []);
-        assert.equal(device.min, 20);
-        assert.equal(device.max, 70);
+        assert.equal(strokeReports.length, 1);
+        calls = [];
+        dispatchHandy(50, 30, 60, true, 15, 75, 5);
+        await tick(20);
+        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), [{ min: 30, max: 60 }]);
     });
 
     it('reports a speed changed on the device and does not undo it while the target is unchanged', async () => {

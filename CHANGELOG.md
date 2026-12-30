@@ -4,6 +4,12 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.2
+
+- **Normal Handy sessions use the newer connection for stroke control.** The session travel envelope is the global window, and the pattern stroke is sent separately inside that window. The Handy up and down buttons change that global window, and the pattern stroke keeps changing inside it.
+- **The range set with the buttons is kept as the global window.** EdgeLoop does not rewrite that window from the session envelope after a button change, because the end-stop margin can make those numbers differ.
+- **If the newer connection is not available, the pattern stroke stays dynamic on the older connection.** That older connection has one stroke setting, so a range set with the buttons can be replaced by the next pattern stroke. The status line says so once.
+
 ## 1.1.4.33-fork.1
 
 This is the thatnerdyguy fork of EdgeLoop, not the upstream release. It is based on upstream 1.1.4.33 and adds the changes below.
