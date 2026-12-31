@@ -60,6 +60,8 @@ export function sanitizeCommand(raw, role = 'controller') {
             return { type: 'SESSION_RESET' };
         case 'ORGASM_TOGGLE':
             return { type: 'ORGASM_TOGGLE' };
+        case 'CAME_EARLY':
+            return { type: 'CAME_EARLY' };
         case 'MODE_CHANGE': {
             const mode = oneOf(raw.mode, ENGINE_MODES);
             if (!mode) return null;
@@ -116,6 +118,10 @@ export function sanitizeTelemetry(raw) {
     out.trainEdges = clampNumber(raw.trainEdges, MIN_TRAIN_EDGES, MAX_TRAIN_EDGES, true);
     out.edgeHoldPercent = clampNumber(raw.edgeHoldPercent, MIN_EDGE_HOLD_PERCENT, MAX_EDGE_HOLD_PERCENT, true);
     out.orgasmMode = typeof raw.orgasmMode === 'boolean' ? raw.orgasmMode : undefined;
+    out.orgasmPhase = oneOf(raw.orgasmPhase, ['off', 'push', 'climax']);
+    out.climaxSplit = typeof raw.climaxSplit === 'boolean' ? raw.climaxSplit : undefined;
+    out.climaxes = clampNumber(raw.climaxes, 0, COUNT_MAX, true);
+    out.cameEarlyCount = clampNumber(raw.cameEarlyCount, 0, COUNT_MAX, true);
     out.ready = typeof raw.ready === 'boolean' ? raw.ready : undefined;
     out.intensity = clampNumber(raw.intensity, 0, 100, true);
 

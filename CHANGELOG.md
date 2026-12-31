@@ -4,6 +4,12 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.16
+
+- **Pause is the gate to ending.** While a session is running the stop button is hidden. Pause is red. After a pause, that button becomes End session and Clear becomes Resume. Resume, or the Handy power button, returns End to Pause. A pause counts only if play resumes.
+- **Ending replaces the live buttons with the session's numbers.** Save thresholds and Download log sit there. Start stays. Force and Came Early stay off until the next session.
+- **Force and the climax can be different.** Force speed is the rising wave or full speed. Force stroke is short at the base, short at the head, or the full stroke. The climax uses that same setup unless Different climax behavior is on. Turning Force off after a moment counts a climax. A quick tap does not. A different climax setup waits for the rose Climax button, and Came Early hides during the push when the two setups match. Came Early can use the climax behavior instead of ending the session. That still counts as early, not as a climax. Oracle, Edge Training, and a timer that ends in Climax still add one when they start.
+
 ## 1.1.4.33-fork.15
 
 - **A paired heart-rate strap and a saved Handy reconnect on their own.** After a drop, EdgeLoop keeps trying the strap it was already allowed to use, and the saved Handy key, instead of waiting for another tap on Connect. Disconnect and the simulator still stop that.

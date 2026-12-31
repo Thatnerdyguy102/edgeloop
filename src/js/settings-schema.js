@@ -199,6 +199,13 @@ export const SETTING_SANITIZERS = {
     warmupMinutes: wholeNumber('warmupMinutes', 0, 10),
     warmupEnabled: boolean('warmupEnabled'),
     orgasmSettleSeconds: (value) => clampOrgasmSettleSeconds(value),
+    forceSpeed: oneOf('forceSpeed', ['wave', 'full']),
+    forceStroke: oneOf('forceStroke', ['short-base', 'short-head', 'full']),
+    climaxCustom: boolean('climaxCustom'),
+    climaxSpeed: oneOf('climaxSpeed', ['wave', 'full']),
+    climaxStroke: oneOf('climaxStroke', ['short-base', 'short-head', 'full']),
+    climaxExit: oneOf('climaxExit', ['ease', 'drop']),
+    cameEarlyMirrors: boolean('cameEarlyMirrors'),
     cadenceBreathing: boolean('cadenceBreathing'),
     milkingWave: boolean('milkingWave'),
 

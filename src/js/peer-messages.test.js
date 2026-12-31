@@ -114,6 +114,22 @@ describe('sanitizeTelemetry', () => {
         assert.equal(t.ready, false);
     });
 
+    it('carries the climax phase so a remote button can say End climax', () => {
+        const t = sanitizeTelemetry({
+            type: 'TELEMETRY',
+            orgasmPhase: 'climax',
+            climaxSplit: true,
+            climaxes: 2,
+            cameEarlyCount: 1
+        });
+        assert.equal(t.orgasmPhase, 'climax');
+        assert.equal(t.climaxSplit, true);
+        assert.equal(t.climaxes, 2);
+        assert.equal(t.cameEarlyCount, 1);
+        assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', orgasmPhase: 'nope' }).orgasmPhase, undefined);
+        assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', climaxSplit: 'yes' }).climaxSplit, undefined);
+    });
+
     it('cleans the history and keeps only the newest 60 samples', () => {
         const history = Array.from({ length: 80 }, (_, i) => i);
         history.push('bad', null, 999, -4);

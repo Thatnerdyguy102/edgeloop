@@ -25,9 +25,18 @@ export const state = {
     pauseReason: '',
     edges: 0,
     pauses: 0,
+    // Set when a pause should count, and counted only if play resumes.
+    pausePendingCount: false,
+    // Final numbers shown after End. Cleared when the next session starts.
+    recap: null,
     peakHr: 70,
     isEdged: false,
     orgasmMode: false,
+    // 'off', 'push' (Force, not yet the climax), or 'climax'.
+    orgasmPhase: 'off',
+    orgasmArmedAt: 0,
+    // Host tells a remote page whether Climax would change the motors.
+    remoteClimaxSplit: false,
     // Force Orgasm raises the WORKING ceiling by 1 BPM/s (capped) instead of
     // rewriting the typed Climax HR input; cleared by stop/reset.
     orgasmBoost: 0,
@@ -183,6 +192,14 @@ export const advancedSettings = {
     warmupMinutes: 5,
     warmupEnabled: true,
     orgasmSettleSeconds: 45,
+    // Force is the push over the edge. Climax can reuse it, or replace it.
+    forceSpeed: 'wave',
+    forceStroke: 'short-base',
+    climaxCustom: false,
+    climaxSpeed: 'full',
+    climaxStroke: 'full',
+    climaxExit: 'ease',
+    cameEarlyMirrors: false,
     edgeStrokeDepth: 100,
     cadenceBreathing: true,
     milkingWave: true,

@@ -249,6 +249,11 @@ export function calculateEngineOutputs({
     // Seconds since Force Orgasm was armed. The ceiling already climbs 1 BPM
     // per second from this; the motors ramp on the same clock.
     orgasmBoost = 0,
+    // 'wave' is the rising Force wave. 'full' aims at 100 before the intensity scale.
+    orgasmSpeed = 'wave',
+    // 'short-base' keeps today's shortened stroke at the base. 'short-head' shortens
+    // at the head. 'full' uses the whole travel window.
+    orgasmStroke = 'short-base',
     gamma = 2.0,
     intensityValue = 50,
     speedSlowest = 0,
@@ -588,11 +593,14 @@ export function calculateEngineOutputs({
         const ease = frame.ease;
         const fromP = Number.isFinite(orgasmFromPrimary) ? orgasmFromPrimary : primaryPercent;
         const fromS = Number.isFinite(orgasmFromSecondary) ? orgasmFromSecondary : secondaryPercent;
-        const targetP = inWindow(Math.min(100, Math.round(frame.primary * intensityScale)));
-        const targetS = inWindow(Math.min(100, Math.round(frame.secondary * intensityScale)));
+        const speedFull = orgasmSpeed === 'full';
+        const targetP = inWindow(Math.min(100, Math.round((speedFull ? 100 : frame.primary) * intensityScale)));
+        const targetS = inWindow(Math.min(100, Math.round((speedFull ? 100 : frame.secondary) * intensityScale)));
         primaryPercent = Math.round(fromP * (1 - ease) + targetP * ease);
         secondaryPercent = Math.round(fromS * (1 - ease) + targetS * ease);
-        const full = placeStroke(0, 100, frame.depth, 'low');
+        const align = orgasmStroke === 'short-head' ? 'high' : 'low';
+        const depth = orgasmStroke === 'full' ? 1 : frame.depth;
+        const full = placeStroke(0, 100, depth, align);
         const goalMin = clamp(Math.round(env.min + (full.min / 100) * envSpan), env.min, env.max);
         const goalMax = clamp(Math.round(env.min + (full.max / 100) * envSpan), env.min, env.max);
         const fromMin = Number.isFinite(orgasmFromStrokeMin) ? orgasmFromStrokeMin : physicalMin;

@@ -115,6 +115,13 @@ import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS } from './patterns.js';
 import { APP_VERSION, parseChangelog, GITHUB_CHANGELOG_URL, GITHUB_RELEASES_URL } from './version.js';
 import { approachMultiplier } from './approach.js';
 import { greenCommand } from './session-commands.js';
+import {
+    FORCE_CANCEL_MS,
+    sanitizeClimaxDrive,
+    climaxDriveDiffers,
+    policyFor,
+    pushRelease
+} from './climax-drive.js';
 import { nextRetryDelayMs } from './device-retry.js';
 import {
     connectIntifaceServer,
@@ -555,11 +562,8 @@ function pauseSession(voiceText = 'Paused.', source = 'button') {
     state.pauseReason = pauseReasonFromSource(source) || 'button';
     // An edged stop is a pause the wearer asked for so the edge can be
     // counted. It does not add to the pause total.
-    if (state.pauseReason !== 'edged') {
-        state.pauses += 1;
-        const pauseEl = document.getElementById('pauseCount');
-        if (pauseEl) pauseEl.textContent = state.pauses;
-    }
+    if (state.pauseReason !== 'edged') state.pausePendingCount = true;
+    else state.pausePendingCount = false;
     renderTransport('PAUSED');
     clearMicBoost(state);
     dispatchHardware(0, 0, 0, 100, true);
@@ -580,14 +584,15 @@ function renderTransport(status) {
         if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>`;
         playPauseBtn.className = "flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-rose-950/40 cursor-pointer";
     } else if (status === 'PAUSED') {
-        if (playPauseText) playPauseText.textContent = "RESUME";
-        if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M8 5v14l11-7z"/>`;
-        playPauseBtn.className = "flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-emerald-950/40 cursor-pointer";
+        if (playPauseText) playPauseText.textContent = "END SESSION";
+        if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M6 6h12v12H6z"/>`;
+        playPauseBtn.className = "flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-rose-950/40 cursor-pointer";
     } else {
         if (playPauseText) playPauseText.textContent = "START SESSION";
         if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M8 5v14l11-7z"/>`;
         playPauseBtn.className = "flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-emerald-950/40 cursor-pointer";
     }
+    paintSessionControls();
     paintPlayerChannels();
 }
 
@@ -640,10 +645,156 @@ function countManualEdge() {
 function renderTransportWaiting(reason) {
     paintEdgedButton();
     if (!playPauseBtn) return;
+    if (state.sessionStatus === 'PAUSED') {
+        playPauseBtn.disabled = false;
+        if (playPauseText) playPauseText.textContent = 'END SESSION';
+        if (playPauseIcon) playPauseIcon.innerHTML = `<path d="M6 6h12v12H6z"/>`;
+        playPauseBtn.className = "flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 shadow-lg shadow-rose-950/40 cursor-pointer";
+        paintSessionControls(reason);
+        paintPlayerChannels();
+        return;
+    }
     playPauseBtn.disabled = true;
     if (playPauseText) playPauseText.textContent = reason;
     playPauseBtn.className = "flex-1 bg-slate-800 text-slate-500 font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 border border-slate-700/50 cursor-not-allowed";
+    paintSessionControls();
     paintPlayerChannels();
+}
+
+const CLEAR_CLASS = 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer';
+const EARLY_AMBER = 'bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
+const EARLY_SOFT = 'bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
+const EARLY_SOLID = 'bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-rose-950/40';
+const FORCE_IDLE = 'bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-amber-950/30 disabled:opacity-40 disabled:cursor-not-allowed';
+const FORCE_ON = 'bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center animate-pulse cursor-pointer shadow-lg shadow-amber-950/40';
+
+function climaxDrive() {
+    return sanitizeClimaxDrive(advancedSettings);
+}
+
+function paintRecap() {
+    const el = document.getElementById('sessionRecapStats');
+    const recap = state.recap;
+    if (!el || !recap) return;
+    const seconds = Math.max(0, Math.round(Number(recap.seconds) || 0));
+    const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const secs = String(seconds % 60).padStart(2, '0');
+    el.textContent = `${mins}:${secs} · ${recap.edges || 0} edges · ${recap.pauses || 0} pauses · ${recap.climaxes || 0} climaxes · ${recap.cameEarly || 0} early`;
+}
+
+function paintSessionControls(resumeWait) {
+    const live = sessionIsLive();
+    const paused = state.sessionStatus === 'PAUSED';
+    const recapOn = state.sessionStatus === 'IDLE' && state.recap;
+    stopBtn?.classList.add('hidden');
+    const clear = document.getElementById('clearBtn');
+    const edged = document.getElementById('edgedBtn');
+    const hideIdle = !live;
+    clear?.classList.toggle('hidden', hideIdle);
+    edged?.classList.toggle('hidden', hideIdle);
+    cameEarlyBtn?.classList.toggle('hidden', hideIdle);
+    orgasmBtn?.classList.toggle('hidden', hideIdle);
+    document.getElementById('sessionRecap')?.classList.toggle('hidden', !recapOn);
+    if (recapOn) paintRecap();
+    if (clear && live) {
+        clear.className = CLEAR_CLASS;
+        if (paused) {
+            clear.textContent = 'Resume';
+            clear.disabled = Boolean(resumeWait);
+            clear.title = resumeWait || 'Resume. A pause counts only if you resume.';
+        } else {
+            clear.disabled = false;
+            clear.textContent = 'Clear';
+            clear.title = 'Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge. While paused, resumes.';
+        }
+    }
+    paintClimaxButtons();
+    if (playPauseBtn) playPauseBtn.style.gridColumn = live ? '' : '1 / -1';
+    if (isRemoteViewer) lockViewerControls();
+}
+
+function climaxSplitNow() {
+    if (isRemotePage) return state.remoteClimaxSplit === true;
+    return climaxDriveDiffers(climaxDrive());
+}
+
+function paintCameEarlyChrome(kind) {
+    if (!cameEarlyBtn) return;
+    const hidden = cameEarlyBtn.classList.contains('hidden');
+    cameEarlyBtn.className = kind === 'solid' ? EARLY_SOLID : kind === 'soft' ? EARLY_SOFT : EARLY_AMBER;
+    cameEarlyBtn.classList.toggle('hidden', hidden);
+    const kicker = document.getElementById('cameEarlyKicker');
+    if (kicker) {
+        kicker.className = kind === 'amber'
+            ? 'text-[8px] text-amber-400 font-semibold uppercase'
+            : 'text-[8px] text-rose-100 font-semibold uppercase';
+    }
+}
+
+function paintForceButton() {
+    if (!orgasmBtn) return;
+    const hidden = orgasmBtn.classList.contains('hidden');
+    const phase = state.orgasmPhase || 'off';
+    const on = Boolean(state.orgasmMode) && phase !== 'climax';
+    orgasmBtn.disabled = phase === 'climax';
+    if (orgasmBtnText) orgasmBtnText.textContent = on ? 'Forcing...' : 'Force Orgasm';
+    orgasmBtn.className = on ? FORCE_ON : FORCE_IDLE;
+    orgasmBtn.classList.toggle('hidden', hidden);
+}
+
+function paintClimaxButtons() {
+    if (!cameEarlyBtn || !orgasmBtn) return;
+    const live = sessionIsLive();
+    const phase = state.orgasmPhase || 'off';
+    const split = climaxSplitNow();
+    const finishing = !isRemotePage && (state.activeMode === 'survival' || state.activeMode === 'calibrate');
+    const hideEarly = !live || (phase === 'push' && !split && !finishing);
+    cameEarlyBtn.classList.toggle('hidden', hideEarly);
+    const kicker = document.getElementById('cameEarlyKicker');
+    const label = document.getElementById('cameEarlyLabel');
+    if (phase === 'climax') {
+        if (kicker) kicker.textContent = 'Climax';
+        if (label) label.textContent = 'End climax';
+        cameEarlyBtn.title = 'The climax stretch is over. Return to the pattern.';
+        paintCameEarlyChrome('solid');
+    } else if (phase === 'push' && split && !finishing) {
+        if (kicker) kicker.textContent = 'Now';
+        if (label) label.textContent = 'Climax';
+        cameEarlyBtn.title = 'The push went over. Switch to the climax behavior and count it.';
+        paintCameEarlyChrome('solid');
+    } else if (!finishing) {
+        if (phase !== 'push') {
+            if (kicker) kicker.textContent = 'Accidental';
+            if (label) label.textContent = 'Came Early';
+            cameEarlyBtn.title = 'Log accidental release so local learning engine tightens limits next time.';
+        }
+        paintCameEarlyChrome('amber');
+    } else {
+        paintCameEarlyChrome('soft');
+    }
+    paintForceButton();
+}
+
+function notePauseResume() {
+    if (!state.pausePendingCount) return;
+    state.pausePendingCount = false;
+    state.pauses += 1;
+    const pauseEl = document.getElementById('pauseCount');
+    if (pauseEl) pauseEl.textContent = String(state.pauses);
+}
+
+function countClimax() {
+    state.climaxes = (state.climaxes || 0) + 1;
+    const climaxEl = document.getElementById('climaxCount');
+    if (climaxEl) climaxEl.textContent = String(state.climaxes);
+}
+
+function leaveClimaxPhase(exit) {
+    state.orgasmPhase = 'off';
+    state.orgasmArmedAt = 0;
+    if (exit === 'drop') setOrgasmMode(false, { settle: false, voice: true });
+    else setOrgasmMode(false, { settle: true, voice: true });
+    paintClimaxButtons();
 }
 
 // Flag a numeric input as invalid (red border) or restore its normal border.
@@ -1457,6 +1608,8 @@ function updateEngine() {
         forceEdgeSlow: Boolean(state.manualEdgeSlow) || Boolean(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
         orgasmMode: state.orgasmMode,
         orgasmBoost: state.orgasmMode ? state.orgasmBoost : 0,
+        orgasmSpeed: policyFor(climaxDrive(), state.orgasmPhase === 'climax' ? 'climax' : 'push').speed,
+        orgasmStroke: policyFor(climaxDrive(), state.orgasmPhase === 'climax' ? 'climax' : 'push').stroke,
         gamma: advancedSettings.gammaCurve,
         intensityValue: currentIntensity(handySession),
         speedSlowest: advancedSettings.speedSlowest,
@@ -1901,16 +2054,7 @@ function renderCameEarlyButton() {
         : finishing
             ? 'Survival finished you. This ends the run. Your Climax HR stays as typed.'
             : 'Log accidental release so local learning engine tightens limits next time.';
-    kicker.classList.toggle('text-rose-300', finishing);
-    kicker.classList.toggle('text-amber-400', !finishing);
-    cameEarlyBtn.classList.toggle('bg-rose-950/60', finishing);
-    cameEarlyBtn.classList.toggle('hover:bg-rose-900', finishing);
-    cameEarlyBtn.classList.toggle('border-rose-800', finishing);
-    cameEarlyBtn.classList.toggle('text-rose-300', finishing);
-    cameEarlyBtn.classList.toggle('bg-amber-950/60', !finishing);
-    cameEarlyBtn.classList.toggle('hover:bg-amber-900', !finishing);
-    cameEarlyBtn.classList.toggle('border-amber-800', !finishing);
-    cameEarlyBtn.classList.toggle('text-amber-300', !finishing);
+    paintClimaxButtons();
 }
 
 function calibrationHintText() {
@@ -2008,6 +2152,9 @@ function resetSessionCounters() {
     state.falseEdgeHold = false;
     showEdgeSource('');
     state.pauses = 0;
+    state.pausePendingCount = false;
+    state.orgasmPhase = 'off';
+    state.orgasmArmedAt = 0;
     state.climaxes = 0;
     state.cameEarlyCount = 0;
     state.sessionRestingHr = null;
@@ -2190,7 +2337,7 @@ function tickSessionGuardsAndGames() {
                     state.oracleState = 'CLIMAX';
                     // Arm Force Orgasm without its own bank so Oracle climax
                     // is the one phrase the wearer hears.
-                    if (!state.orgasmMode) setOrgasmMode(true);
+                    if (!state.orgasmMode) setOrgasmMode(true, { count: true });
                     cueVoice('oracleClimax');
                 } else if (fate === 'DENIAL') {
                     state.oracleState = 'DENIAL';
@@ -2262,7 +2409,7 @@ function tickSessionGuardsAndGames() {
         if (next.justCounted && !next.justFinished) cueVoice('trainHeld');
         if (next.justDropped) cueVoice('trainDrop');
         if (next.justFinished) {
-            if (!state.orgasmMode) setOrgasmMode(true);
+            if (!state.orgasmMode) setOrgasmMode(true, { count: true });
             cueVoice('trainFinish');
         }
     } else if (state.gameMode === 'nnn' && state.sessionStatus === 'RUNNING') {
@@ -2759,7 +2906,15 @@ function handleTargetTimeReached() {
     // anyway; the Orgasm endgame IS the latch and keeps it.
     if (!endgameKeepsOrgasmLatch(state.endgameType)) setOrgasmMode(false, { settle: false });
     if (state.endgameType === 'orgasm') {
-        if (!state.orgasmMode && orgasmBtn) orgasmBtn.click();
+        if (!state.orgasmMode) setOrgasmMode(true, { voice: true, count: true });
+        else if (state.orgasmPhase === 'push') {
+            // The push already had the toys up. Count it once and leave the
+            // latch on, without a second count when Force is released.
+            countClimax();
+            state.orgasmPhase = 'off';
+            state.orgasmArmedAt = 0;
+            paintClimaxButtons();
+        }
     } else if (state.endgameType === 'rampdown') {
         state.sessionStatus = 'RAMPDOWN';
         state.rampdownSecondsLeft = 45;
@@ -2873,6 +3028,7 @@ function startOrResumeSession() {
     }
     let resumingRampdown = false;
     if (state.sessionStatus === 'IDLE') {
+        state.recap = null;
         // A fresh run never inherits time, edges or samples from the last one.
         resetLiveCalibration(liveCalibration);
         liveCalibrationMessage = '';
@@ -2897,7 +3053,9 @@ function startOrResumeSession() {
     }
     const liveFreshStart = state.sessionStatus === 'IDLE';
     const resumingPause = state.sessionStatus === 'PAUSED' && !resumingRampdown;
+    const wasPaused = state.sessionStatus === 'PAUSED';
     state.sessionStatus = resumingRampdown ? 'RAMPDOWN' : 'RUNNING';
+    if (wasPaused) notePauseResume();
     if (resumingPause) {
         // Resume after a pause starts in the edge slowdown, even if the
         // sensors are not at the limits. It holds that for a few seconds,
@@ -2921,16 +3079,45 @@ function startOrResumeSession() {
     return true;
 }
 
+// Resume is the green button and the Handy power key. The red button, while
+// paused, ends the session instead.
+async function resumePausedSession() {
+    if (state.sessionStatus !== 'PAUSED') return false;
+    if (isRemoteViewer) return false;
+    if (handyBeatSyncWanted()) {
+        const ready = await handyHsp.prepare(handyHspWindow());
+        if (!ready.ok) {
+            triggerDisconnectAlert(ready.reason || 'Beat sync could not start. Switch it off to play the script as a rhythm.', 'beat-sync');
+            checkReadiness();
+            return false;
+        }
+    }
+    const started = startOrResumeSession();
+    if (!started && handyHsp?.owns()) releaseHandyHsp();
+    checkReadiness();
+    syncTelemetry();
+    updateEngine();
+    return started;
+}
+
 // Session Controls Handlers
 playPauseBtn?.addEventListener('click', async () => {
     if (isRemoteViewer) return;
     if (isRemoteController || isRemoteMirror) {
-        // Ask the host; the button re-renders from the telemetry it sends back.
-        const wants = (state.sessionStatus === 'IDLE' || state.sessionStatus === 'PAUSED') ? 'RUNNING' : 'PAUSED';
+        const wants = state.sessionStatus === 'IDLE' ? 'RUNNING'
+            : state.sessionStatus === 'PAUSED' ? 'IDLE'
+            : 'PAUSED';
         sendPeerCommand({ type: 'SESSION_STATE', status: wants });
         return;
     }
-    if (state.sessionStatus === 'IDLE' || state.sessionStatus === 'PAUSED') {
+    if (state.sessionStatus === 'PAUSED') {
+        stopSession('Stopped');
+        checkReadiness();
+        syncTelemetry();
+        updateEngine();
+        return;
+    }
+    if (state.sessionStatus === 'IDLE') {
         if (handyBeatSyncWanted()) {
             const ready = await handyHsp.prepare(handyHspWindow());
             if (!ready.ok) {
@@ -3017,7 +3204,7 @@ function applyGreen() {
         hrvScore
     });
     if (decision.action === 'resume') {
-        playPauseBtn?.click();
+        resumePausedSession();
         return;
     }
     if (decision.action === 'intensity') {
@@ -3050,7 +3237,13 @@ function applyGreen() {
     }
 }
 
-document.getElementById('clearBtn')?.addEventListener('click', () => applyGreen());
+document.getElementById('clearBtn')?.addEventListener('click', () => {
+    if (isRemoteController || isRemoteMirror) {
+        sendPeerCommand({ type: 'GREEN' });
+        return;
+    }
+    applyGreen();
+});
 
 // ---- Live Edge Calibration (src/js/live-calibration.js) ----
 // While the toggle is on, the Handy action button and the on-screen Edged
@@ -3528,6 +3721,9 @@ function beginSettle({ endsSession = false, restartSurvival = false, outcome = n
     state.settleOutcome = outcome;
     state.settleVoice = voiceText;
     if (state.sessionStatus === 'PAUSED') {
+        // The ease is the session continuing, so the pause counts. An ease
+        // that ends the session is not a resume.
+        if (!endsSession) notePauseResume();
         state.sessionStatus = 'RUNNING';
         state.resumeStatus = null;
         renderTransport('RUNNING');
@@ -3586,6 +3782,16 @@ function stopSession(outcome = "Stopped", voiceText = null) {
     state.sessionStatus = 'IDLE';
     state.resumeStatus = null;
     state.pauseReason = '';
+    state.pausePendingCount = false;
+    if (wasActive) {
+        state.recap = {
+            seconds: state.sessionSeconds,
+            edges: state.edges || 0,
+            pauses: state.pauses || 0,
+            climaxes: state.climaxes || 0,
+            cameEarly: state.cameEarlyCount || 0
+        };
+    }
     state.strokerSpeed = 0;
     state.prostateSpeed = 0;
     dispatchHardware(0, 0, 0, 100, true);
@@ -3630,6 +3836,7 @@ resetBtn?.addEventListener('click', () => {
     resetSessionCounters();
     resetGameState();
     leaveCalibration();
+    state.recap = null;
     updateWarmupBadge();
     cancelSpeech();
     setMindgamePrompt('', false);
@@ -3915,7 +4122,10 @@ function offerCalibration() {
 
 cameEarlyBtn?.addEventListener('click', () => {
     // The learning profile and the typed max belong to the host.
-    if (isRemotePage || isRemoteViewer) return;
+    if (isRemotePage) {
+        if (!isRemoteViewer) sendPeerCommand({ type: 'CAME_EARLY' });
+        return;
+    }
     if (state.activeMode === 'calibrate') {
         if (state.sessionStatus !== 'RUNNING' && state.sessionStatus !== 'PAUSED') {
             confirm('Press play first. Finished me saves the heart rate once Calibration is running.');
@@ -3935,6 +4145,43 @@ cameEarlyBtn?.addEventListener('click', () => {
         if (confirm(`Mark this orgasm? The toys ease down, then Survival starts again from a warm-up. The session timer keeps going. Your Climax HR stays ${typed}.`)) {
             beginSettle({ restartSurvival: true });
         }
+        return;
+    }
+    // Hidden while a shared Force push is on. A key or a remote press must not
+    // fall through into an accidental ending.
+    if (state.orgasmPhase === 'push' && !climaxDriveDiffers(climaxDrive())) return;
+    if (state.orgasmPhase === 'climax') {
+        leaveClimaxPhase(climaxDrive().climaxExit);
+        syncTelemetry();
+        updateEngine();
+        return;
+    }
+    if (state.orgasmPhase === 'push' && climaxDriveDiffers(climaxDrive())) {
+        countClimax();
+        state.orgasmPhase = 'climax';
+        state.orgasmArmedAt = 0;
+        state.orgasmBoost = 0;
+        state.orgasmFromPrimary = state.strokerSpeed || 0;
+        state.orgasmFromSecondary = state.prostateSpeed || 0;
+        state.orgasmFromStrokeMin = Number.isFinite(state.strokeMin) ? state.strokeMin : null;
+        state.orgasmFromStrokeMax = Number.isFinite(state.strokeMax) ? state.strokeMax : null;
+        state.orgasmMode = true;
+        paintClimaxButtons();
+        syncTelemetry();
+        updateEngine();
+        return;
+    }
+    const drive = climaxDrive();
+    if (drive.cameEarlyMirrors && sessionIsLive()) {
+        state.cameEarlyCount = (state.cameEarlyCount || 0) + 1;
+        const earlyEl = document.getElementById('cameEarlyCount');
+        if (earlyEl) earlyEl.textContent = String(state.cameEarlyCount);
+        state.orgasmPhase = 'climax';
+        state.orgasmArmedAt = 0;
+        setOrgasmMode(true, { voice: true });
+        paintClimaxButtons();
+        syncTelemetry();
+        updateEngine();
         return;
     }
     if (confirm("Log an accidental release? EdgeLoop will lower your working climax ceiling on this and future sessions.")) {
@@ -3970,34 +4217,29 @@ document.getElementById('wipeLearningBtn')?.addEventListener('click', () => {
 // toggle, stop, reset and remote telemetry all agree. The ceiling boost
 // counter restarts from zero on every change and the typed Climax HR input
 // is never modified.
-function setOrgasmMode(on, { voice = false, settle = false } = {}) {
+function setOrgasmMode(on, { voice = false, settle = false, count = false } = {}) {
     const next = Boolean(on);
     const changed = next !== Boolean(state.orgasmMode);
-    if (changed && next && !isRemotePage) {
-        state.climaxes = (state.climaxes || 0) + 1;
-        const climaxEl = document.getElementById('climaxCount');
-        if (climaxEl) climaxEl.textContent = String(state.climaxes);
-    }
     if (changed && next) {
         state.orgasmFromPrimary = state.strokerSpeed || 0;
         state.orgasmFromSecondary = state.prostateSpeed || 0;
         state.orgasmFromStrokeMin = Number.isFinite(state.strokeMin) ? state.strokeMin : null;
         state.orgasmFromStrokeMax = Number.isFinite(state.strokeMax) ? state.strokeMax : null;
+        if (count && !isRemotePage) countClimax();
     }
     if (changed && !next) {
         state.orgasmFromPrimary = null;
         state.orgasmFromSecondary = null;
         state.orgasmFromStrokeMin = null;
         state.orgasmFromStrokeMax = null;
+        state.orgasmPhase = 'off';
+        state.orgasmArmedAt = 0;
     }
     state.orgasmMode = next;
     state.orgasmBoost = 0;
-    if (orgasmBtnText) orgasmBtnText.textContent = state.orgasmMode ? 'Forcing...' : 'Force Orgasm';
-    if (orgasmBtn) {
-        orgasmBtn.className = state.orgasmMode
-            ? 'bg-rose-700 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center animate-pulse cursor-pointer shadow-lg shadow-rose-950/40'
-            : 'bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-amber-950/30';
-    }
+    paintForceButton();
+    if (state.orgasmPhase !== 'push' && state.orgasmPhase !== 'climax') renderCameEarlyButton();
+    else paintClimaxButtons();
     if (changed && !next && settle) beginSettle({ endsSession: false });
     if (!changed || !voice) return;
     if (next) {
@@ -4012,11 +4254,24 @@ function setOrgasmMode(on, { voice = false, settle = false } = {}) {
 orgasmBtn?.addEventListener('click', () => {
     if (isRemoteViewer) return;
     if (isRemoteController || isRemoteMirror) {
-        // The host toggles and reports back through telemetry.
         sendPeerCommand({ type: 'ORGASM_TOGGLE' });
         return;
     }
-    setOrgasmMode(!state.orgasmMode, { voice: true, settle: state.orgasmMode });
+    if (state.orgasmPhase === 'climax') return;
+    if (!sessionIsLive()) return;
+    if (state.orgasmPhase === 'push') {
+        const release = pushRelease(climaxDrive(), Date.now() - (state.orgasmArmedAt || 0));
+        if (release.count) countClimax();
+        leaveClimaxPhase(release.exit);
+    } else if (state.orgasmMode) {
+        // Oracle, Edge Training, and a timer Climax already counted on the way in.
+        setOrgasmMode(false, { settle: true, voice: true });
+    } else {
+        state.orgasmPhase = 'push';
+        state.orgasmArmedAt = Date.now();
+        setOrgasmMode(true, { voice: true });
+        paintClimaxButtons();
+    }
     syncTelemetry();
     updateEngine();
 });
@@ -4055,7 +4310,7 @@ const MODE_DETAILS = {
     milker: 'The stroker eases off as you climb and the internal toy takes over. Close to the heart rate you set, the stroker runs a fast stretch, stops for a beat, and climbs back. The internal toy rests on its own timing.',
     ruin: 'The stroker keeps moving through the edge. After about 12 seconds on the mark it stops dead for 18 seconds and the other toy drops low, so it can leak without a full orgasm. "At the ceiling" does not govern the ride or that stop.',
     oracle: 'Pulls you up and holds the edge, then decides how the session ends. Climax and denial wait for your Mystery minimum. The stroke range is the tease mode you selected.',
-    survival: 'Each edge raises your max by 1 BPM and the speed a little. The climb takes about half an hour to get hard, and "At the ceiling" does not stop the toys or end the run. A session length does not end it either. Tap Finished me when you come: the toys ease down, then the climb and the warm-up start again. Press Stop when you are done. The pattern is the play style you picked.',
+    survival: 'Each edge raises your max by 1 BPM and the speed a little. The climb takes about half an hour to get hard, and "At the ceiling" does not stop the toys or end the run. A session length does not end it either. Tap Finished me when you come: the toys ease down, then the climb and the warm-up start again. Pause, then End session, when you are done. The pattern is the play style you picked.',
     calibrate: 'A climb of its own, separate from Survival. Edged saves the heart rate you are on and eases the toys down, before an orgasm. The app / Finished me saves the orgasm. The first run is your primary stimulation device alone. After a rest, a run with both devices saves the dual max. You can change either number by hand. "At the ceiling" does not stop the toys or end the run.',
     edgetrain: 'Hold the edge for the time you set. Drop early and it does not count. After the set number of holds it offers to finish you. The stroke range is the tease mode you selected.',
     nnn: 'A daily edge quota between the start and end dates on the card. The app counts the days you did not open it and adds those edges to today. Each missed day also asks you to hold the edge longer before it counts. At the quota the toys ease down and the session ends. There is no orgasm.',
@@ -4354,7 +4609,10 @@ function runKeyAction(action) {
     if ((action === 'valvePlus' || action === 'valveMinus') && !isVacuglideConnected()) return;
     if (action === 'valvePlus') pulseValve('plus', advancedSettings.vacuglideValvePulseMs);
     else if (action === 'valveMinus') pulseValve('minus', advancedSettings.vacuglideValvePulseMs);
-    else if (action === 'toggleSession') document.getElementById('sessionPlayPauseBtn')?.click();
+    else if (action === 'toggleSession') {
+        if (state.sessionStatus === 'PAUSED') resumePausedSession();
+        else document.getElementById('sessionPlayPauseBtn')?.click();
+    }
     else if (action === 'stop') document.getElementById('sessionStopBtn')?.click();
     else if (action === 'cameEarly') document.getElementById('cameEarlyBtn')?.click();
     else if (action === 'forceOrgasm') document.getElementById('orgasmBtn')?.click();
@@ -5165,6 +5423,7 @@ function syncParamsUI() {
     if (isRemotePage && crawlInput) crawlInput.placeholder = '--';
     const settleInput = document.getElementById('orgasmSettleSecondsInput');
     if (settleInput) settleInput.value = isRemotePage ? '' : String(clampOrgasmSettleSeconds(advancedSettings.orgasmSettleSeconds));
+    paintClimaxSettings();
     paintSpeedWindow();
     const holdInput = document.getElementById('edgeHoldPercentInput');
     if (holdInput) holdInput.value = isRemotePage ? '' : clampEdgeHoldPercent(advancedSettings.edgeHoldPercent);
@@ -5619,6 +5878,39 @@ document.getElementById('micBoostBpmInput')?.addEventListener('input', (e) => {
     paintMicMeter(sampleMicLevel(state));
 });
 
+function paintClimaxSettings() {
+    const drive = climaxDrive();
+    const set = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.value = value;
+    };
+    set('forceSpeedSelect', drive.forceSpeed);
+    set('forceStrokeSelect', drive.forceStroke);
+    set('climaxSpeedSelect', drive.climaxSpeed);
+    set('climaxStrokeSelect', drive.climaxStroke);
+    set('climaxExitSelect', drive.climaxExit);
+    const custom = document.getElementById('climaxCustomToggle');
+    const mirror = document.getElementById('cameEarlyMirrorToggle');
+    if (custom) custom.checked = drive.climaxCustom;
+    if (mirror) mirror.checked = drive.cameEarlyMirrors;
+    document.getElementById('climaxCustomFields')?.classList.toggle('hidden', !drive.climaxCustom);
+}
+
+document.getElementById('climaxCustomToggle')?.addEventListener('change', () => {
+    document.getElementById('climaxCustomFields')?.classList.toggle('hidden', document.getElementById('climaxCustomToggle')?.checked !== true);
+});
+
+document.getElementById('recapSaveBtn')?.addEventListener('click', () => {
+    const ok = saveLiveCalibrationValues();
+    const el = document.getElementById('sessionRecapStats');
+    if (el && state.recap) {
+        paintRecap();
+        el.textContent += ok ? ' · Thresholds saved.' : ' · Nothing new to save.';
+    }
+});
+
+document.getElementById('recapLogBtn')?.addEventListener('click', () => downloadLiveCalibrationLog());
+
 // Apply Session Setup
 document.getElementById('applyParamsBtn')?.addEventListener('click', async () => {
     advancedSettings.stallGuard = document.getElementById('stallGuardToggle')?.checked ?? true;
@@ -5627,6 +5919,15 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     advancedSettings.ceilingBehaviour = document.getElementById('ceilingBehaviourSelect')?.value === 'stop' ? 'stop' : 'crawl';
     advancedSettings.crawlPercent = clampCrawlPercent(document.getElementById('crawlPercentInput')?.value);
     advancedSettings.orgasmSettleSeconds = clampOrgasmSettleSeconds(document.getElementById('orgasmSettleSecondsInput')?.value);
+    Object.assign(advancedSettings, sanitizeClimaxDrive({
+        forceSpeed: document.getElementById('forceSpeedSelect')?.value,
+        forceStroke: document.getElementById('forceStrokeSelect')?.value,
+        climaxCustom: document.getElementById('climaxCustomToggle')?.checked === true,
+        climaxSpeed: document.getElementById('climaxSpeedSelect')?.value,
+        climaxStroke: document.getElementById('climaxStrokeSelect')?.value,
+        climaxExit: document.getElementById('climaxExitSelect')?.value,
+        cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true
+    }));
     advancedSettings.edgeHoldPercent = clampEdgeHoldPercent(document.getElementById('edgeHoldPercentInput')?.value);
     advancedSettings.adaptiveDecay = document.getElementById('adaptiveDecayToggle')?.checked ?? true;
     advancedSettings.decayEdgeCount = parseInt(document.getElementById('decayEdgeCountInput')?.value, 10) || 2;
@@ -7149,7 +7450,8 @@ function setupPartnerHost() {
         onCommandReceived: (cmd) => {
             if (cmd.type === 'SESSION_STATE') {
                 const hostActive = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN';
-                if (cmd.status === 'RUNNING' && !hostActive) playPauseBtn?.click();
+                if (cmd.status === 'RUNNING' && state.sessionStatus === 'PAUSED') resumePausedSession();
+                else if (cmd.status === 'RUNNING' && !hostActive) playPauseBtn?.click();
                 else if (cmd.status === 'PAUSED' && hostActive) {
                     pendingPauseReason = 'remote';
                     playPauseBtn?.click();
@@ -7157,6 +7459,7 @@ function setupPartnerHost() {
                 else if (cmd.status === 'IDLE') stopBtn?.click();
             } else if (cmd.type === 'SESSION_RESET') resetBtn?.click();
             else if (cmd.type === 'ORGASM_TOGGLE') orgasmBtn?.click();
+            else if (cmd.type === 'CAME_EARLY') cameEarlyBtn?.click();
             else if (cmd.type === 'MODE_CHANGE') {
                 applyModeSelection(cmd.mode, cmd.enabled);
                 syncTelemetry();
@@ -7329,6 +7632,11 @@ function applyRemoteTelemetry(data) {
         renderCameEarlyButton();
     }
     if (data.orgasmMode !== undefined && data.orgasmMode !== state.orgasmMode) setOrgasmMode(data.orgasmMode);
+    if (data.orgasmPhase === 'off' || data.orgasmPhase === 'push' || data.orgasmPhase === 'climax') {
+        state.orgasmPhase = data.orgasmPhase;
+    }
+    if (data.climaxSplit === true || data.climaxSplit === false) state.remoteClimaxSplit = data.climaxSplit;
+    if (data.orgasmPhase !== undefined || data.climaxSplit !== undefined || data.orgasmMode !== undefined) paintClimaxButtons();
     if (data.ready !== undefined) state.remoteHostReady = data.ready;
     // Watchdog state is rendered, never evaluated, on a remote page.
     if (data.hrSignal) {
@@ -7415,6 +7723,8 @@ function syncTelemetry() {
         trainEdges: clampTrainEdges(advancedSettings.trainEdges),
         edgeHoldPercent: clampEdgeHoldPercent(advancedSettings.edgeHoldPercent),
         orgasmMode: state.orgasmMode,
+        orgasmPhase: state.orgasmPhase || 'off',
+        climaxSplit: climaxDriveDiffers(climaxDrive()),
         ready: readiness.hrReady && readiness.toyReady,
         intensity: currentIntensity(handySession),
         hrSignal: {
@@ -7600,7 +7910,10 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
             },
             onImmersive: (on) => placeSessionControls(Boolean(on)),
             onControlActivity: () => syncSessionControlChrome(),
-            onPlayRequest: () => playPauseBtn?.click(),
+            onPlayRequest: () => {
+                if (state.sessionStatus === 'PAUSED') resumePausedSession();
+                else playPauseBtn?.click();
+            },
             onPauseRequest: () => {
                 if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') pauseSession('Paused.', 'player');
             },
@@ -7640,7 +7953,10 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
             onHudPause: () => { if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') playPauseBtn?.click(); },
             onHudStop: () => stopBtn?.click(),
             onVideo: () => renderPlayerHardwareNotice(),
-            onPlayButton: () => playPauseBtn?.click()
+            onPlayButton: () => {
+                if (state.sessionStatus === 'PAUSED') resumePausedSession();
+                else playPauseBtn?.click();
+            }
         }
     });
     const STROKE_MODEL_DETAILS = {
