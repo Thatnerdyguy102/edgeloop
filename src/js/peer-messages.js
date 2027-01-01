@@ -35,7 +35,7 @@ const COUNT_MAX = 100000;
 export const PARTNER_SETTING_KEYS = Object.freeze([
     'forceSpeed', 'forceStroke', 'forceAdvanced', 'forceSpeedPercent', 'forceStrokeMin', 'forceStrokeMax',
     'climaxCustom', 'climaxSpeed', 'climaxStroke', 'climaxAdvanced', 'climaxSpeedPercent', 'climaxStrokeMin', 'climaxStrokeMax',
-    'climaxExit', 'cameEarlyMirrors', 'orgasmSettleSeconds',
+    'climaxExit', 'cameEarlyMirrors', 'cameEarlyConfirm', 'orgasmSettleSeconds',
     'intensityCreep', 'intensityCreepSeconds', 'intensityCreepStep', 'intensityCreepCap'
 ]);
 

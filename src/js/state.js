@@ -215,6 +215,7 @@ export const advancedSettings = {
     climaxStrokeMax: 100,
     climaxExit: 'ease',
     cameEarlyMirrors: false,
+    cameEarlyConfirm: true,
     intensityCreep: false,
     intensityCreepSeconds: 45,
     intensityCreepStep: 2,

@@ -343,8 +343,9 @@ export function describeLiveEvent(e) {
     };
     const details = `${sensor('Heart rate', e.hr, ' BPM')} ${sensor('HRV', e.hrv, '%', true)}`;
     if (e.outcome === 'no-visible-edge') {
+        const pct = (v) => finite(v) ? `${Math.round(50 + v)}%` : '--';
         const ease = e.intensity.after < e.intensity.before
-            ? `Session intensity ${fmt(e.intensity.before)} → ${fmt(e.intensity.after)}.`
+            ? `Session intensity ${pct(e.intensity.before)} → ${pct(e.intensity.after)}.`
             : 'Intensity unchanged.';
         return `No visible edge. ${details} ${ease}`;
     }

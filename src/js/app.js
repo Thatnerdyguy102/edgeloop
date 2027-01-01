@@ -670,8 +670,8 @@ const CLEAR_CLASS = 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold py
 const EARLY_AMBER = 'bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
 const EARLY_SOFT = 'bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
 const EARLY_SOLID = 'bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-rose-950/40';
-const FORCE_IDLE = 'bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-amber-950/30 disabled:opacity-40 disabled:cursor-not-allowed';
-const FORCE_ON = 'bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center animate-pulse cursor-pointer shadow-lg shadow-amber-950/40';
+const FORCE_IDLE = 'bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-violet-950/30 disabled:opacity-40 disabled:cursor-not-allowed';
+const FORCE_ON = 'bg-violet-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center animate-pulse cursor-pointer shadow-lg shadow-violet-950/40';
 
 function climaxDrive() {
     return sanitizeClimaxDrive(advancedSettings);
@@ -809,6 +809,11 @@ function paintClimaxButtons() {
             cameEarlyBtn.title = 'Log accidental release so local learning engine tightens limits next time.';
         }
         paintCameEarlyChrome('amber');
+        if (cameEarlyArmed()) {
+            if (kicker) kicker.textContent = 'Confirm';
+            if (label) label.textContent = 'Came early?';
+            cameEarlyBtn.title = 'Tap this button again to log it. Waiting a few seconds cancels the question.';
+        }
     } else {
         paintCameEarlyChrome('soft');
     }
@@ -996,7 +1001,7 @@ function paintIntensityCreep() {
     const extra = Math.max(0, Math.round(state.intensityCreepExtra || 0));
     const badge = document.getElementById('intensityCreepBadge');
     if (badge) {
-        badge.textContent = extra > 0 ? `Creep +${extra}` : '';
+        badge.textContent = extra > 0 ? `Creep +${extra}%` : '';
         badge.classList.toggle('hidden', extra <= 0);
     }
 }
@@ -1268,11 +1273,7 @@ intensitySlider?.addEventListener('input', (e) => {
     clearIntensityCreep();
     setStartingIntensity(handySession, val);
     renderHandySession();
-    const pct = Math.round(50 + val);
-    if (intensityValDisplay) {
-        intensityValDisplay.textContent = val === 50 ? "100% (Default Balanced)" : `${pct}% (${val > 50 ? 'Intense' : 'Gentle'})`;
-        intensityValDisplay.className = val > 65 ? 'font-mono font-bold text-rose-400' : (val < 35 ? 'font-mono font-bold text-emerald-400' : 'font-mono font-bold text-amber-400');
-    }
+    paintIntensityReadout(val);
     updateEngine();
     syncTelemetry();
 });
@@ -4309,12 +4310,57 @@ function offerCalibration() {
     return true;
 }
 
+let cameEarlyArmUntil = 0;
+let cameEarlyArmTimer = 0;
+
+function cameEarlyArmed() {
+    return Date.now() < cameEarlyArmUntil;
+}
+
+function disarmCameEarlyConfirm() {
+    cameEarlyArmUntil = 0;
+    if (cameEarlyArmTimer) {
+        clearTimeout(cameEarlyArmTimer);
+        cameEarlyArmTimer = 0;
+    }
+    paintClimaxButtons();
+}
+
+function armCameEarlyConfirm() {
+    cameEarlyArmUntil = Date.now() + 4000;
+    if (cameEarlyArmTimer) clearTimeout(cameEarlyArmTimer);
+    cameEarlyArmTimer = setTimeout(() => {
+        cameEarlyArmUntil = 0;
+        cameEarlyArmTimer = 0;
+        paintClimaxButtons();
+    }, 4000);
+    paintClimaxButtons();
+}
+
+// The popup is gone. Asking again is a second tap on this same button.
+function cameEarlyConfirmApplies() {
+    if (advancedSettings.cameEarlyConfirm === false) return false;
+    if (state.activeMode === 'calibrate' || state.activeMode === 'survival') return false;
+    if (state.orgasmPhase === 'climax' || state.orgasmPhase === 'push') return false;
+    return true;
+}
+
 cameEarlyBtn?.addEventListener('click', () => {
-    // The learning profile and the typed max belong to the host.
-    if (isRemotePage) {
-        if (!isRemoteViewer) sendPeerCommand({ type: 'CAME_EARLY' });
+    if (isRemoteViewer) return;
+    if (cameEarlyConfirmApplies() && !cameEarlyArmed()) {
+        armCameEarlyConfirm();
         return;
     }
+    disarmCameEarlyConfirm();
+    // The learning profile and the typed max belong to the host.
+    if (isRemotePage) {
+        sendPeerCommand({ type: 'CAME_EARLY' });
+        return;
+    }
+    performCameEarly();
+});
+
+function performCameEarly() {
     if (state.activeMode === 'calibrate') {
         if (state.sessionStatus !== 'RUNNING' && state.sessionStatus !== 'PAUSED') {
             confirm('Press play first. Finished me saves the heart rate once Calibration is running.');
@@ -4373,8 +4419,7 @@ cameEarlyBtn?.addEventListener('click', () => {
         updateEngine();
         return;
     }
-    if (confirm("Log an accidental release? EdgeLoop will lower your working climax ceiling on this and future sessions.")) {
-        if (!advancedSettings.learningProfile) {
+    if (!advancedSettings.learningProfile) {
             advancedSettings.learningProfile = { breakthroughEvents: 0, suggestedMaxHrOffset: 0, lastBreakthroughHr: null };
         }
         const profile = advancedSettings.learningProfile;
@@ -4391,8 +4436,7 @@ cameEarlyBtn?.addEventListener('click', () => {
         const earlyEl = document.getElementById('cameEarlyCount');
         if (earlyEl) earlyEl.textContent = String(state.cameEarlyCount);
         beginSettle({ endsSession: true, outcome: 'Premature Release', voiceText: 'cameEarly' });
-    }
-});
+}
 
 document.getElementById('wipeLearningBtn')?.addEventListener('click', () => {
     if (!confirm("Reset local bio-learning memory? Your typed Climax HR will be used with no offset.")) return;
@@ -4922,7 +4966,7 @@ async function openDocumentPip() {
         </div>
         <div class="flex gap-2">
           <button id="pipEarly" type="button" class="flex-1 bg-amber-950 text-amber-200 rounded-lg py-2 cursor-pointer">Came Early</button>
-          <button id="pipOrgasm" type="button" class="flex-1 bg-rose-900 rounded-lg py-2 cursor-pointer">Force Orgasm</button>
+          <button id="pipOrgasm" type="button" class="flex-1 bg-violet-700 rounded-lg py-2 cursor-pointer">Force Orgasm</button>
         </div>
         <p id="pipLine" class="text-[10px] text-slate-400 leading-snug"></p>
       </div>`;
@@ -4937,6 +4981,7 @@ async function openDocumentPip() {
         const edges = pip.document.getElementById('pipEdges');
         const bar = pip.document.getElementById('pipBar');
         const play = pip.document.getElementById('pipPlay');
+        const early = pip.document.getElementById('pipEarly');
         const line = pip.document.getElementById('pipLine');
         if (hr) {
         const label = liveHrText();
@@ -4945,6 +4990,7 @@ async function openDocumentPip() {
         if (edges) edges.textContent = `${state.edges || 0} edges`;
         if (bar) bar.style.width = `${state.strokerSpeed || 0}%`;
         if (play) play.textContent = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN' ? 'Pause' : 'Start';
+        if (early) early.textContent = document.getElementById('cameEarlyLabel')?.textContent || 'Came Early';
         if (line) line.textContent = state.lastSpokenPrompt || '';
     };
     sync();
@@ -5496,9 +5542,10 @@ bleTabSimBtn?.addEventListener('click', () => {
     bleRealSection?.classList.add('hidden');
 });
 
-// Session Setup Sub-Tabs (4 Tabs: duration, guards, audio, backup)
+// Session Setup Sub-Tabs. Guards are the safeties. Buttons are Force, climax, and Came Early.
 const paramsTabMap = {
     guards: { btn: document.getElementById('paramsTabGuardsBtn'), sec: document.getElementById('paramsGuardsSection') },
+    buttons: { btn: document.getElementById('paramsTabButtonsBtn'), sec: document.getElementById('paramsButtonsSection') },
     audio: { btn: document.getElementById('paramsTabAudioBtn'), sec: document.getElementById('paramsAudioSection') },
     backup: { btn: document.getElementById('paramsTabBackupBtn'), sec: document.getElementById('paramsBackupSection') },
     keys: { btn: document.getElementById('paramsTabKeysBtn'), sec: document.getElementById('paramsKeysSection') }
@@ -5518,6 +5565,7 @@ function setParamsTab(activeKey) {
 }
 
 paramsTabMap.guards.btn?.addEventListener('click', () => setParamsTab('guards'));
+paramsTabMap.buttons.btn?.addEventListener('click', () => setParamsTab('buttons'));
 paramsTabMap.audio.btn?.addEventListener('click', () => setParamsTab('audio'));
 paramsTabMap.backup.btn?.addEventListener('click', () => setParamsTab('backup'));
 paramsTabMap.keys.btn?.addEventListener('click', () => setParamsTab('keys'));
@@ -6160,18 +6208,28 @@ function paintClimaxSettings() {
     if (forceAdvanced) forceAdvanced.checked = drive.forceAdvanced;
     if (climaxAdvanced) climaxAdvanced.checked = drive.climaxAdvanced;
     document.getElementById('climaxCustomFields')?.classList.toggle('hidden', !drive.climaxCustom);
+    document.getElementById('forceBasicFields')?.classList.toggle('hidden', drive.forceAdvanced);
     document.getElementById('forceAdvancedFields')?.classList.toggle('hidden', !drive.forceAdvanced);
+    document.getElementById('climaxBasicFields')?.classList.toggle('hidden', drive.climaxAdvanced);
     document.getElementById('climaxAdvancedFields')?.classList.toggle('hidden', !drive.climaxAdvanced);
+    const confirmCameEarly = document.getElementById('cameEarlyConfirmToggle');
+    if (confirmCameEarly && document.activeElement !== confirmCameEarly) {
+        confirmCameEarly.checked = advancedSettings.cameEarlyConfirm !== false;
+    }
 }
 
 document.getElementById('climaxCustomToggle')?.addEventListener('change', () => {
     document.getElementById('climaxCustomFields')?.classList.toggle('hidden', document.getElementById('climaxCustomToggle')?.checked !== true);
 });
 document.getElementById('forceAdvancedToggle')?.addEventListener('change', () => {
-    document.getElementById('forceAdvancedFields')?.classList.toggle('hidden', document.getElementById('forceAdvancedToggle')?.checked !== true);
+    const on = document.getElementById('forceAdvancedToggle')?.checked === true;
+    document.getElementById('forceAdvancedFields')?.classList.toggle('hidden', !on);
+    document.getElementById('forceBasicFields')?.classList.toggle('hidden', on);
 });
 document.getElementById('climaxAdvancedToggle')?.addEventListener('change', () => {
-    document.getElementById('climaxAdvancedFields')?.classList.toggle('hidden', document.getElementById('climaxAdvancedToggle')?.checked !== true);
+    const on = document.getElementById('climaxAdvancedToggle')?.checked === true;
+    document.getElementById('climaxAdvancedFields')?.classList.toggle('hidden', !on);
+    document.getElementById('climaxBasicFields')?.classList.toggle('hidden', on);
 });
 
 document.getElementById('recapSaveBtn')?.addEventListener('click', () => {
@@ -6221,6 +6279,7 @@ function collectRemoteSetup() {
         climaxStrokeMax: document.getElementById('climaxStrokeMaxInput')?.value,
         climaxExit: document.getElementById('climaxExitSelect')?.value,
         cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true,
+        cameEarlyConfirm: document.getElementById('cameEarlyConfirmToggle')?.checked !== false,
         edgeHoldPercent: document.getElementById('edgeHoldPercentInput')?.value,
         adaptiveDecay: document.getElementById('adaptiveDecayToggle')?.checked ?? true,
         decayEdgeCount: document.getElementById('decayEdgeCountInput')?.value,
@@ -6288,6 +6347,8 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
         climaxExit: document.getElementById('climaxExitSelect')?.value,
         cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true
     }));
+    const cameEarlyConfirm = document.getElementById('cameEarlyConfirmToggle');
+    if (cameEarlyConfirm) advancedSettings.cameEarlyConfirm = cameEarlyConfirm.checked === true;
     advancedSettings.edgeHoldPercent = clampEdgeHoldPercent(document.getElementById('edgeHoldPercentInput')?.value);
     advancedSettings.adaptiveDecay = document.getElementById('adaptiveDecayToggle')?.checked ?? true;
     advancedSettings.decayEdgeCount = parseInt(document.getElementById('decayEdgeCountInput')?.value, 10) || 2;
@@ -7821,7 +7882,7 @@ function setupPartnerHost() {
                 else if (cmd.status === 'IDLE') stopBtn?.click();
             } else if (cmd.type === 'SESSION_RESET') resetBtn?.click();
             else if (cmd.type === 'ORGASM_TOGGLE') orgasmBtn?.click();
-            else if (cmd.type === 'CAME_EARLY') cameEarlyBtn?.click();
+            else if (cmd.type === 'CAME_EARLY') performCameEarly();
             else if (cmd.type === 'SET_SETTINGS') applyRemoteSettings(cmd.settings);
             else if (cmd.type === 'CALIBRATE') {
                 if (cmd.pass === 'off') leaveCalibration();
@@ -7924,8 +7985,8 @@ const PARTNER_SETUP_IDS = new Set([
     'forceStrokeMinInput', 'forceStrokeMaxInput',
     'climaxCustomToggle', 'climaxSpeedSelect', 'climaxStrokeSelect', 'climaxAdvancedToggle',
     'climaxSpeedPercentInput', 'climaxStrokeMinInput', 'climaxStrokeMaxInput',
-    'climaxExitSelect', 'cameEarlyMirrorToggle', 'orgasmSettleSecondsInput',
-    'applyParamsBtn', 'paramsTabGuardsBtn', 'paramsTabAudioBtn', 'paramsTabBackupBtn', 'paramsTabKeysBtn'
+    'climaxExitSelect', 'cameEarlyMirrorToggle', 'cameEarlyConfirmToggle', 'orgasmSettleSecondsInput',
+    'applyParamsBtn', 'paramsTabGuardsBtn', 'paramsTabButtonsBtn', 'paramsTabAudioBtn', 'paramsTabBackupBtn', 'paramsTabKeysBtn'
 ]);
 function lockPartnerSetup() {
     document.querySelectorAll('#modalBodyParams button, #modalBodyParams input, #modalBodyParams select, #modalBodyParams textarea').forEach((el) => {
@@ -8903,43 +8964,49 @@ function saveHrvSettingsUi() {
 // Show the session intensity on the slider without making it the saved
 // starting intensity. Setting .value fires no input event, so the starting
 // value and state.intensityValue stay as they were until a save.
-function paintSessionIntensity(now) {
-    if (!intensitySlider || isRemotePage) return;
-    if (String(intensitySlider.value) !== String(now)) intensitySlider.value = String(now);
-    const pct = Math.round(50 + now);
-    if (intensityValDisplay) {
-        intensityValDisplay.textContent = now === 50 ? "100% (Default Balanced)" : `${pct}% (${now > 50 ? 'Intense' : 'Gentle'})`;
-        intensityValDisplay.className = now > 65 ? 'font-mono font-bold text-rose-400' : (now < 35 ? 'font-mono font-bold text-emerald-400' : 'font-mono font-bold text-amber-400');
-    }
+function paintIntensityReadout(internal) {
+    if (!intensityValDisplay) return;
+    const val = Math.round(Number(internal) || 0);
+    intensityValDisplay.textContent = intensityLabel(val);
+    intensityValDisplay.className = val > 65
+        ? 'font-mono font-bold text-rose-400 shrink-0'
+        : (val < 35 ? 'font-mono font-bold text-emerald-400 shrink-0' : 'font-mono font-bold text-amber-400 shrink-0');
 }
 
 function intensityLabel(v) {
-    return `${Math.round(50 + v)}%`;
+    return `${Math.round(50 + (Number(v) || 0))}%`;
 }
 
 function renderHandySession() {
-    const iEl = document.getElementById('handySessionIntensity');
     const sEl = document.getElementById('handySessionStroke');
     const btn = document.getElementById('handySessionSaveBtn');
     const note = document.getElementById('handySessionNote');
-    if (!iEl && !sEl) return;
-    const start = handySession.startIntensity;
+    const panel = document.getElementById('handySessionPanel');
+    const strokeLine = document.getElementById('handySessionStrokeLine');
+    const modalLine = document.getElementById('handySessionStrokeModalLine');
+    if (!sEl && !panel) return;
     const now = currentIntensity(handySession);
-    if (iEl) iEl.textContent = `Start ${start} (${intensityLabel(start)}) · Now ${now} (${intensityLabel(now)})`;
+    if (!isRemotePage && intensitySlider && document.activeElement !== intensitySlider && String(intensitySlider.value) !== String(now)) {
+        intensitySlider.value = String(now);
+    }
     const st = handySession.startStroke;
     const cur = currentStroke(handySession);
-    const strokeText = `Start ${Math.round(st.min)}-${Math.round(st.max)}% · Now ${Math.round(cur.min)}-${Math.round(cur.max)}%`;
+    const strokeText = `${Math.round(cur.min)}-${Math.round(cur.max)}%`;
     if (sEl) sEl.textContent = strokeText;
     const modalStroke = document.getElementById('handySessionStrokeModal');
     if (modalStroke) modalStroke.textContent = strokeText;
-    paintSessionIntensity(now);
-    const dirty = intensityChanged(handySession) || strokeChanged(handySession);
+    paintIntensityReadout(now);
+    const dirtyStroke = strokeChanged(handySession);
+    const dirty = intensityChanged(handySession) || dirtyStroke;
+    if (panel) panel.classList.toggle('hidden', !dirty);
     if (btn) btn.disabled = !dirty || isRemotePage;
+    if (strokeLine) strokeLine.classList.toggle('hidden', !dirtyStroke);
+    if (modalLine) modalLine.classList.toggle('hidden', !dirtyStroke);
     if (note) {
         note.classList.toggle('hidden', !dirty);
-        note.textContent = dirty
-            ? (handySession.active ? 'Changed with the Handy buttons for this session. Not saved.' : 'Session ended. Save to use these as your starting values, or start again to go back.')
-            : 'Handy up/down and left/right change only this session.';
+        note.textContent = dirtyStroke
+            ? `Stroke is ${Math.round(cur.min)}-${Math.round(cur.max)}% for this session. It started at ${Math.round(st.min)}-${Math.round(st.max)}%.`
+            : (handySession.active ? 'Intensity moved for this session. Not saved.' : 'Session ended. Save to keep this as the starting intensity, or start again to go back.');
     }
 }
 
@@ -8953,10 +9020,7 @@ function saveHandySessionValues() {
     state.intensityValue = vals.intensity;
     clearIntensityCreep();
     if (intensitySlider) intensitySlider.value = String(vals.intensity);
-    const pct = Math.round(50 + vals.intensity);
-    if (intensityValDisplay) {
-        intensityValDisplay.textContent = vals.intensity === 50 ? "100% (Default Balanced)" : `${pct}% (${vals.intensity > 50 ? 'Intense' : 'Gentle'})`;
-    }
+    paintIntensityReadout(vals.intensity);
     if (strokeSaved) {
         advancedSettings.handyHwMin = Math.round(vals.stroke.min);
         advancedSettings.handyHwMax = Math.round(vals.stroke.max);
@@ -8986,6 +9050,15 @@ document.getElementById('showSecondaryInfoBtn')?.addEventListener('click', (even
 document.getElementById('liveCalibrationInfoBtn')?.addEventListener('click', () => {
     const info = document.getElementById('liveCalibrationInfo');
     const btn = document.getElementById('liveCalibrationInfoBtn');
+    if (!info || !btn) return;
+    const open = info.classList.contains('hidden');
+    info.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+document.getElementById('intensityCreepInfoBtn')?.addEventListener('click', () => {
+    const info = document.getElementById('intensityCreepInfo');
+    const btn = document.getElementById('intensityCreepInfoBtn');
     if (!info || !btn) return;
     const open = info.classList.contains('hidden');
     info.classList.toggle('hidden', !open);

@@ -214,6 +214,7 @@ export const SETTING_SANITIZERS = {
     climaxStrokeMax: wholeNumber('climaxStrokeMax', 0, 100),
     climaxExit: oneOf('climaxExit', ['ease', 'drop']),
     cameEarlyMirrors: boolean('cameEarlyMirrors'),
+    cameEarlyConfirm: boolean('cameEarlyConfirm'),
     intensityCreep: boolean('intensityCreep'),
     intensityCreepSeconds: wholeNumber('intensityCreepSeconds', 15, 180),
     intensityCreepStep: wholeNumber('intensityCreepStep', 1, 10),

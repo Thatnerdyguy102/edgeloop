@@ -4,6 +4,15 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.20
+
+- **Intensity is a percentage.** The slider, Clear, creep, and the Handy left and right all use the same 50% to 150% scale. A step of 10 is 10 percentage points, not 10% of the current value. The top is 150%.
+- **The intensity row is shorter.** Creep is a switch on that row. The explanation is on the info button. Start and current stay off the page unless a Handy button changed this session, and then only Save as starting appears.
+- **Heart-rate tiles no longer keep a blank row.** A session number sits under Resting, Single max, Dual max, or HRV only when Live edge has actually moved it.
+- **Force is purple.** It no longer sits next to the yellow Edged button and the amber Came Early button.
+- **Came Early can ask on the button.** Session Setup, Buttons, Ask on the button. On, the same button changes to Came early? and a second tap logs it. Off, one tap logs it. There is no popup. Apply saves it.
+- **Force, climax, and Came Early moved to a Buttons tab.** Guards stays the safeties. Each behavior is its own group. Custom speed and stroke replaces the short lists. The stroke window stays inside the travel limits, and the Handy end-stop margin still applies.
+
 ## 1.1.4.33-fork.19
 
 - **Clear stays off until a session is running.** It was still sitting next to Start. Show controls is now a switch on that same row, and it hides once a session starts.

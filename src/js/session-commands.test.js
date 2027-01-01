@@ -21,7 +21,7 @@ describe('green / clear command', () => {
     });
 
     it('names the action a tap will take', () => {
-        assert.equal(clearButtonLabel('intensity'), 'Raise +10');
+        assert.equal(clearButtonLabel('intensity'), 'Raise +10%');
         assert.equal(clearButtonLabel('hold'), 'No raise');
         assert.equal(clearButtonLabel('false-edge'), 'False edge');
         assert.equal(clearButtonLabel('resume'), 'Resume');

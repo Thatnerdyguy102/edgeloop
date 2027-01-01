@@ -26,7 +26,7 @@ export function greenCommand({ status, isEdged = false, hrScore = 0, hrvScore = 
 const CLEAR_LABELS = {
     resume: 'Resume',
     'false-edge': 'False edge',
-    intensity: 'Raise +10',
+    intensity: 'Raise +10%',
     hold: 'No raise',
     ignore: 'No session'
 };
@@ -39,7 +39,7 @@ export function clearButtonLabel(action) {
 // Every use, for the tooltip. The label is the live one; this is the whole list.
 export const CLEAR_BUTTON_TIP = [
     'The words on the button are what a tap does right now.',
-    'Clear of the edge: raises intensity by 10. Heart rate and HRV both have to sit well below the line.',
+    'Clear of the edge: raises intensity by 10 percentage points on the 50% to 150% scale. That is 10 points, not 10% of the current value. Heart rate and HRV both have to sit well below the line.',
     'Near the line, with no edge counted yet: does nothing.',
     'An edge is already counted: marks a false edge and clears it. Intensity does not go up. Two false edges in a row loosen this session\'s thresholds.',
     'Paused: resumes. A pause counts only if you resume.'
