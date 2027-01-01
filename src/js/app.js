@@ -113,7 +113,7 @@ import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyC
 import { createHandyHsp } from './hardware/handy-hsp.js';
 import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from './hardware/handy-hsp-protocol.js';
 import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
-import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS } from './patterns.js';
+import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS, calibrationPatternNote } from './patterns.js';
 import { APP_VERSION, parseChangelog, GITHUB_CHANGELOG_URL, GITHUB_RELEASES_URL } from './version.js';
 import { approachMultiplier } from './approach.js';
 import { greenCommand, clearButtonLabel, CLEAR_BUTTON_TIP } from './session-commands.js';
@@ -3161,6 +3161,7 @@ function updateTimerDisplay() {
         timerEl.textContent = activeStr;
         subLabelEl.textContent = "Endless Mode";
     }
+    subLabelEl.title = subLabelEl.textContent;
     paintPlayerHud();
 }
 
@@ -4678,6 +4679,13 @@ function renderModeDetail() {
     const goalDetail = document.getElementById('endgameDetail');
     if (styleName) styleName.textContent = MODE_NAMES[style] || style;
     if (styleDetail) styleDetail.textContent = MODE_DETAILS[style] || '';
+    const calibrating = state.activeMode === 'calibrate' || state.gameMode === 'calibrate';
+    const patternWarn = document.getElementById('calibrationPatternWarn');
+    if (patternWarn) {
+        const note = calibrating ? calibrationPatternNote(style) : '';
+        patternWarn.textContent = note;
+        patternWarn.classList.toggle('hidden', !note);
+    }
     const endlessNoEnding = state.durationMode === 'endless' && !state.gameMode;
     if (endlessNoEnding) {
         if (goalName) goalName.textContent = 'No endgame';

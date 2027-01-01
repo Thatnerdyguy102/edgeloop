@@ -10,6 +10,21 @@
 export const RUIN_RIDE_SECONDS = 12;
 export const RUIN_LOCK_SECONDS = 18;
 export const RUIN_LOCK_SECONDARY = 18;
+
+// These stay selectable during Calibration. Until a pause holds a line, the
+// climb speed is not the pattern. After that hold, these five stop, hand the
+// motion off, or ignore the ceiling, so the card warns instead of blocking.
+const CALIBRATION_PATTERN_NOTES = {
+    milker: 'Prostate Milker stops the stroker near the edge and hands that motion to the other toy. Fine if both toys are on. A poor read of a primary-only line.',
+    ultimate: 'Ultimate Milker chops the stroker near the edge and leans on the other toy. Fine if both toys are on. A poor read of a primary-only line.',
+    bratty: 'Bratty Tease does not park at the ceiling, so a held line will not slow the way Full Stop or Crawl say.',
+    ruin: 'Ruin keeps a strong stroke through the edge. Its long stop does not run during Calibration.',
+    finisher: 'Finisher ignores Full Stop and Crawl and holds its own speed once a line is held.'
+};
+
+export function calibrationPatternNote(mode) {
+    return CALIBRATION_PATTERN_NOTES[mode] || '';
+}
 const MIN_WIDTH = 10;
 
 // Overlapping waves whose lengths do not divide into each other. A session

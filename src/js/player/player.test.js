@@ -494,7 +494,14 @@ describe('player markup', () => {
         assert.match(html, /id="hudSessionSlot"/);
         assert.match(html, /id="deviceMoreBtn"[\s\S]*id="showSecondaryToggleWrap"[\s\S]*id="deviceCardGrid"/);
         assert.match(html, /#liveCalibrationInfo\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
-        assert.ok(html.indexOf('id="calibrateBtn"') < html.indexOf('id="liveCalibrationInfo"'));
+        assert.ok(html.indexOf('id="calibrateBtn"') < html.indexOf('id="liveEdgeTile"'));
+        assert.ok(html.indexOf('id="liveEdgeTile"') < html.indexOf('id="liveCalibrationInfo"'));
+        assert.match(html, /id="calibrateTile"[\s\S]*id="calibrateBtn"[\s\S]*id="liveEdgeTile"[\s\S]*id="liveCalibrationToggle"/);
+        assert.ok(html.indexOf('id="deviceBar"') < html.indexOf('id="sessionTimer"'), 'the clock is not in the title bar');
+        assert.match(html, /id="headerTools"/);
+        assert.match(html, /#headerTools \{ flex-basis: 100%; \}/);
+        assert.ok(html.indexOf('>50% Gentle<') < html.indexOf('id="intensityCreepFields"'));
+        assert.match(html, /id="calibrationPatternWarn"/);
         assert.doesNotMatch(html, /id="sessionLengthGroup"[\s\S]*id="showSecondaryToggle"/);
         assert.match(html, /id="clearBtn"[^>]*\bhidden\b/);
         assert.match(html, /id="edgedBtn"[^>]*\bhidden\b/);

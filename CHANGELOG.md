@@ -4,6 +4,14 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.23
+
+- **The clock sits with the session counts.** It left the top bar, which was wider than a phone. Time, edges, and pauses are one row under the heart rate, and that row wraps instead of scrolling the page sideways.
+- **The top bar stays a bar.** Guide, History, Setup, Player, and Share stay there. On a phone they are icons on their own line under the name, so Setup is still findable and is not the first thing above the devices. The words come back on a wider screen, and they are shorter.
+- **The intensity scale stays on the slider.** Turning creep on no longer pushes 50%, 100%, and 150% away from it. Those labels stay under the slider. The creep fields open under them.
+- **Calibrate and Live Edge are separate tiles** on the same heart-rate row. The note still uses the full width only when it is open.
+- **A few play styles warn during Calibration.** Prostate Milker, Ultimate Milker, Bratty Tease, Ruin, and Finisher stay selectable. While Calibration is on, the play style card says that they stop, hand off, or ignore the ceiling. Simple Ramp, Glans Protector, and Head Play do not warn.
+
 ## 1.1.4.33-fork.22
 
 - **No secondary sits beside Add a device.** It is no longer its own row under Length and Window. Add a device stays on the left. The toggle hides once a second toy is connected.

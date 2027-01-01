@@ -1233,3 +1233,23 @@ describe('app.js persists and restores the typed session limits', () => {
         assert.ok(src.lastIndexOf('syncParamsUI();') > at, 'syncParamsUI must run at boot');
     });
 });
+
+describe('calibration pattern warning', () => {
+    it('warns only the patterns that misread a held line, and does not block them', async () => {
+        const { calibrationPatternNote } = await import('./patterns.js');
+        for (const safe of ['classic', 'shortener', 'headplay', 'script']) {
+            assert.equal(calibrationPatternNote(safe), '', safe);
+        }
+        assert.match(calibrationPatternNote('milker'), /other toy/);
+        assert.match(calibrationPatternNote('ultimate'), /other toy/);
+        assert.match(calibrationPatternNote('bratty'), /ceiling/);
+        assert.match(calibrationPatternNote('ruin'), /does not run during Calibration/);
+        assert.match(calibrationPatternNote('finisher'), /Full Stop/);
+        const src = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+        const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+        assert.match(src, /calibrationPatternNote\(style\)/);
+        assert.match(html, /id="calibrationPatternWarn"/);
+        assert.match(html, /data-mode="milker"/);
+        assert.match(html, /data-mode="finisher"/);
+    });
+});

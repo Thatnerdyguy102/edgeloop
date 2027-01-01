@@ -272,6 +272,14 @@
     #liveCalibrationInfo {
       grid-column: 1 / -1;
     }
+    /* On a phone the tools take the next line of the title bar, as icons.
+       Words return once the row is wide enough to hold them. */
+    @media (max-width: 639px) {
+      #headerTools { flex-basis: 100%; }
+      #appTagline { display: none; }
+    }
+    #sessionStats { min-width: 0; max-width: 100%; }
+    #timerSubLabel { max-width: 6.5rem; }
     .hr-tile {
       flex: 1 1 6.25rem;
       display: flex;
@@ -556,7 +564,7 @@
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen p-2.5 sm:p-5 font-sans antialiased select-none flex flex-col justify-between">
-  <div class="max-w-6xl mx-auto w-full space-y-3">
+  <div class="max-w-6xl mx-auto w-full min-w-0 space-y-3">
 
     <!-- Disconnect / Watchdog Warning Banner -->
     <div id="disconnectBanner" class="hidden bg-rose-950/90 border border-rose-700/80 text-rose-200 text-xs px-3.5 py-2.5 rounded-2xl flex items-center justify-between shadow-xl animate-pulse">
@@ -568,58 +576,49 @@
     </div>
 
     <!-- Header -->
-    <header class="flex justify-between items-center border-b border-slate-800/80 pb-2.5">
-      <div class="flex items-center gap-2">
-        <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-rose-500 shadow-md">
+    <header id="appHeader" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-slate-800/80 pb-2.5">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-rose-500 shadow-md shrink-0">
           <svg class="w-5 h-5 stroke-current" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 18h3.5l2.5-7 2 4.5 3-10.5h4.5l2.5 8 2-3H22" />
           </svg>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 class="text-lg sm:text-xl font-black tracking-wide text-rose-500">EDGE<span class="text-white">LOOP</span></h1>
             <span id="roleIndicator" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 uppercase">Local Host</span>
           </div>
-          <p class="text-[9px] sm:text-[10px] text-slate-500">Autonomous Biofeedback Edging System</p>
+          <p id="appTagline" class="text-[9px] sm:text-[10px] text-slate-500 truncate">Autonomous Biofeedback Edging System</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <button id="guideBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+      <div id="headerTools" class="flex flex-wrap items-center gap-1 sm:gap-1.5">
+        <button id="guideBtn" type="button" aria-label="Guide" title="Guide" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          <span class="hidden sm:inline">Guide</span>
+          <span class="hidden md:inline">Guide</span>
         </button>
 
-        <button id="historyBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+        <button id="historyBtn" type="button" aria-label="History" title="History" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          <span class="hidden sm:inline">History</span>
+          <span class="hidden md:inline">History</span>
         </button>
 
-        <!-- Session Setup Action -->
-        <button id="sessionParamsHeaderBtn" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+        <button id="sessionParamsHeaderBtn" type="button" aria-label="Session Setup" title="Session Setup" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span>Session Setup</span>
+          <span class="hidden md:inline">Setup</span>
         </button>
 
-<!-- The player section (your own video and .funscript) -->
-        <button id="playerHeaderBtn" type="button" aria-label="Player" aria-controls="playerSection" aria-expanded="false" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1.5 rounded-xl text-sky-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+        <button id="playerHeaderBtn" type="button" aria-label="Player" title="Player" aria-controls="playerSection" aria-expanded="false" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-sky-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-          <span class="hidden sm:inline">Player</span>
+          <span class="hidden md:inline">Player</span>
         </button>
 
-        <!-- Share Remote Control -->
-        <div class="relative">
-          <button id="partnerShareBtn" class="bg-purple-950/60 hover:bg-purple-900 border border-purple-800 px-2.5 py-1.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+        <div class="relative shrink-0">
+          <button id="partnerShareBtn" type="button" aria-label="Share control" title="Share control" class="bg-purple-950/60 hover:bg-purple-900 border border-purple-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
             <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-            <span class="hidden sm:inline">Share Control</span>
+            <span class="hidden md:inline">Share</span>
           </button>
           <span id="shareControlBadge" class="hidden absolute -top-1 -right-1 bg-emerald-500 text-slate-950 text-[9px] font-black font-mono px-1 rounded-full shadow-lg border border-emerald-300 animate-pulse pointer-events-none">0</span>
-        </div>
-
-        <!-- Master Timer Display -->
-        <div class="text-right pl-2 border-l border-slate-800 shrink-0">
-          <span id="sessionTimer" class="text-lg sm:text-2xl font-mono font-bold text-slate-200 leading-none">00:00</span>
-          <div id="timerSubLabel" class="text-[8px] sm:text-[9px] text-slate-500 uppercase tracking-wider font-mono truncate max-w-[80px] sm:max-w-none">Active Time</div>
         </div>
       </div>
     </header>
@@ -947,6 +946,7 @@
               <span id="playStyleHint" class="block text-[9px] text-slate-500 mt-0.5">Tap to change</span>
             </button>
             <p id="playStyleDetail" class="px-2.5 pb-2.5 text-[10px] text-slate-300 leading-snug">Speed starts high and ramps down as your pulse climbs toward the heart rate you set. Strokes stay the full length. Close to that heart rate, it sometimes stops for a beat and then picks back up. Crawl or Full Stop still decides the ceiling.</p>
+            <p id="calibrationPatternWarn" class="hidden px-2.5 pb-2.5 text-[10px] text-amber-300 leading-snug"></p>
             </div>
           </div>
           <div id="playStyleDrawer" class="hidden space-y-1.5">
@@ -1326,13 +1326,15 @@
                   </label>
                 </div>
               </div>
-              <div class="hr-tile">
+              <div class="hr-tile" id="calibrateTile">
                 <span class="hr-tile-label">Calibrate</span>
                 <div class="hr-tile-control">
                   <button id="calibrateBtn" type="button" aria-pressed="false" class="px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer bg-rose-950/60 hover:bg-rose-900 border-rose-800 text-rose-200">Calibrate</button>
                 </div>
-                <div class="flex items-center justify-center gap-1">
-                  <label for="liveCalibrationToggle" class="text-[8px] font-bold uppercase tracking-wide text-slate-400 cursor-pointer">Live edge</label>
+              </div>
+              <div class="hr-tile" id="liveEdgeTile">
+                <span class="hr-tile-label">Live edge</span>
+                <div class="hr-tile-control">
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input id="liveCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Live Edge Calibration">
                     <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-teal-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
@@ -1396,7 +1398,11 @@
                 <span class="text-lg font-black text-teal-400 font-mono" id="hrvDisplay">--</span>
                 <span class="text-[10px] text-slate-400 font-mono">ms RMSSD</span>
               </span>
-              <span class="ml-auto flex items-end gap-4">
+              <span id="sessionStats" class="ml-auto flex flex-wrap items-end justify-end gap-x-3 gap-y-1 min-w-0 max-w-full">
+                <span class="text-right">
+                  <span id="timerSubLabel" class="block text-[9px] text-slate-500 uppercase font-semibold leading-tight">Active Time</span>
+                  <span id="sessionTimer" class="block text-lg font-black text-slate-200 font-mono leading-none">00:00</span>
+                </span>
                 <span class="text-right">
                   <span class="block text-[9px] text-slate-500 uppercase font-semibold">Edges</span>
                   <span id="edgeCount" class="block text-lg font-black text-amber-400 font-mono leading-none">0</span>
@@ -1469,6 +1475,11 @@
               <span id="intensityValDisplay" class="font-mono font-bold text-amber-400 shrink-0">100%</span>
             </div>
             <input id="intensitySlider" type="range" min="0" max="100" value="50" title="50% is a light tease, 100% is the usual strength, 150% is the top. Handy left and right, and Clear, move this by 10 percentage points, not by 10% of the current value." class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
+            <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
+              <span>50% Gentle</span>
+              <span>100% Balanced</span>
+              <span>150% Intense</span>
+            </div>
             <p id="intensityCreepInfo" class="hidden text-[9px] text-slate-400 leading-snug">Off unless you turn it on. While a session is running and clear of an edge, the step is added on top of the intensity you set. Those numbers are percentage points on this 50% to 150% scale, not a fraction of the current value. The extra never pushes play past 150%. The slider stays where you put it. A pause or an edge removes the extra first. Moving the slider, Clear's raise, or the Handy left and right clears it.</p>
             <div id="intensityCreepFields" class="hidden flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400">
               <label class="flex items-center gap-1" for="intensityCreepSecondsInput">Every
@@ -1483,11 +1494,6 @@
                 <input id="intensityCreepCapInput" type="number" min="1" max="40" value="15" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
                 %
               </label>
-            </div>
-            <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
-              <span>50% Gentle</span>
-              <span>100% Balanced</span>
-              <span>150% Intense</span>
             </div>
             <div id="handySessionPanel" class="hidden flex items-center justify-end gap-2 text-[10px] text-slate-400">
               <span id="handySessionIntensity" class="sr-only">100%</span>
@@ -1505,9 +1511,9 @@
           </div>
 
           <div class="space-y-1 pt-1 border-t border-slate-800">
-            <div class="flex justify-between text-xs font-semibold">
-              <span class="flex items-center gap-1.5 text-slate-300">
-                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <div class="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs font-semibold">
+              <span class="flex items-center gap-1.5 text-slate-300 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
                 Primary Channel (Strokers / Machines)
               </span>
               <div class="flex items-center gap-1.5 font-mono">
@@ -1522,9 +1528,9 @@
           <p id="handySessionStrokeLine" class="hidden text-[10px] text-slate-400">Session stroke <span id="handySessionStroke" class="font-mono text-slate-200">0-100%</span></p>
 
           <div id="secondaryChannelPanel" class="space-y-1">
-            <div class="flex justify-between text-xs font-semibold">
-              <span class="flex items-center gap-1.5 text-slate-300">
-                <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+            <div class="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs font-semibold">
+              <span class="flex items-center gap-1.5 text-slate-300 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-purple-500 shrink-0"></span>
                 Secondary Channel (Prostate / Milker)
               </span>
               <span id="prostateVal" class="font-mono text-purple-400 text-xs font-bold">0%</span>
@@ -1578,7 +1584,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.22</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.23</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
