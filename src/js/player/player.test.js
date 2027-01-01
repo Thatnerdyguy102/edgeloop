@@ -498,8 +498,13 @@ describe('player markup', () => {
         assert.ok(html.indexOf('id="liveEdgeTile"') < html.indexOf('id="liveCalibrationInfo"'));
         assert.match(html, /id="calibrateTile"[\s\S]*id="calibrateBtn"[\s\S]*id="liveEdgeTile"[\s\S]*id="liveCalibrationToggle"/);
         assert.ok(html.indexOf('id="deviceBar"') < html.indexOf('id="sessionTimer"'), 'the clock is not in the title bar');
-        assert.match(html, /id="headerTools"/);
-        assert.match(html, /#headerTools \{ flex-basis: 100%; \}/);
+        assert.match(html, /id="headerTools" class="[^"]*\bml-auto\b/);
+        assert.doesNotMatch(html, /#headerTools\s*\{[^}]*flex-basis:\s*100%/);
+        assert.match(html, /<\/h1>\s*<span id="roleIndicator"/);
+        assert.match(html, /id="hrStatusCluster" class="[^"]*\bjustify-end\b[\s\S]*id="hrWarningTag"[\s\S]*id="sessionStats" class="[^"]*\bbasis-full\b/);
+        assert.match(html, /class="hr-tile hrv-detail-tile[\s\S]*id="liveCalibrationInfo"/);
+        assert.doesNotMatch(html, /id="hrvMainControls"/);
+        assert.match(html, /repeat\(auto-fit, minmax\(6\.5rem, 1fr\)\)/);
         assert.ok(html.indexOf('>50% Gentle<') < html.indexOf('id="intensityCreepFields"'));
         assert.match(html, /id="calibrationPatternWarn"/);
         assert.doesNotMatch(html, /id="sessionLengthGroup"[\s\S]*id="showSecondaryToggle"/);

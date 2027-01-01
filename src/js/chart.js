@@ -50,6 +50,23 @@ export function shouldDrawPullbackLine(triggerHr, maxHr) {
     return !Number.isFinite(maxHr) || triggerHr !== maxHr;
 }
 
+// HRV is purple so it is not the teal resting line. The pullback mark stays
+// the lighter dashed purple, and only when it is not the same as the ceiling.
+export const HRV_TRACE = '#e879f9';
+
+// The HRV chart guides. Baseline is the learned average. The edge line is
+// that average moved by the threshold percent: down for a drop, up for a rise.
+// No average yet means nothing to draw.
+export function hrvGuideLevels(baselineMs, thresholdPercent, direction = 'drop') {
+    const base = Number(baselineMs);
+    if (!Number.isFinite(base) || base <= 0) return null;
+    const pct = Number(thresholdPercent);
+    if (!Number.isFinite(pct)) return { baseline: base, edge: null };
+    const frac = Math.max(0, pct) / 100;
+    const edge = direction === 'rise' ? base * (1 + frac) : Math.max(0, base * (1 - frac));
+    return { baseline: base, edge };
+}
+
 // Size the bitmap from the CSS box. Returns null when the canvas has no
 // layout yet (hidden), in which case nothing should be drawn.
 function fitCanvas(canvas) {
@@ -81,7 +98,7 @@ export function watchChartResize(canvas, redraw) {
     return () => {};
 }
 
-export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr, hrvHistory) {
+export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr, hrvHistory, hrvGuides) {
     if (!canvas) return;
     const box = fitCanvas(canvas);
     if (!box) return;
@@ -134,31 +151,52 @@ export function drawTelemetryChart(canvas, history, minHr, maxHr, triggerHr, hrv
 
     // Telemetry curve: the newest CHART_SAMPLES readings, right-aligned.
     const samples = Array.isArray(history) ? history.slice(-CHART_SAMPLES) : [];
-    if (samples.length < 2) return;
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#f43f5e';
-    ctx.beginPath();
     const step = width / (CHART_SAMPLES - 1);
-    const offset = CHART_SAMPLES - samples.length;
-    samples.forEach((val, i) => {
-        const x = (offset + i) * step;
-        const y = scaleY(Number.isFinite(val) ? val : lo);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+    if (samples.length >= 2) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f43f5e';
+        ctx.beginPath();
+        const offset = CHART_SAMPLES - samples.length;
+        samples.forEach((val, i) => {
+            const x = (offset + i) * step;
+            const y = scaleY(Number.isFinite(val) ? val : lo);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+    }
 
     // HRV (RMSSD, ms) on its own vertical scale, same time axis.
+    // Dotted guides are the learned average and the threshold built from it.
     const hrv = Array.isArray(hrvHistory) ? hrvHistory.slice(-CHART_SAMPLES) : [];
     const finiteHrv = hrv.filter((v) => Number.isFinite(v));
-    if (finiteHrv.length < 2) return;
-    const hrvLo = Math.min(...finiteHrv);
-    const hrvHi = Math.max(...finiteHrv);
+    const guides = hrvGuides && typeof hrvGuides === 'object' ? hrvGuides : null;
+    const marks = [];
+    if (guides && Number.isFinite(guides.baseline)) marks.push(guides.baseline);
+    if (guides && Number.isFinite(guides.edge)) marks.push(guides.edge);
+    if (finiteHrv.length < 2 && marks.length === 0) return;
+    const pool = finiteHrv.concat(marks);
+    const hrvLo = Math.min(...pool);
+    const hrvHi = Math.max(...pool);
     const span = Math.max(8, hrvHi - hrvLo);
     const pad = span * 0.15;
     const scaleHrv = (val) => height - ((val - (hrvLo - pad)) / (span + pad * 2)) * height;
+    if (marks.length) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = HRV_TRACE;
+        ctx.setLineDash([1, 3]);
+        for (const mark of marks) {
+            const y = scaleHrv(mark);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+    }
+    if (finiteHrv.length < 2) return;
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#2dd4bf';
+    ctx.strokeStyle = HRV_TRACE;
     ctx.beginPath();
     const hrvOffset = CHART_SAMPLES - hrv.length;
     let started = false;

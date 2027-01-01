@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.24
+
+- **The icons sit beside the name.** Local Host is under EdgeLoop, so Guide, History, Setup, Player, and Share fit on that same row on a phone. They still wrap instead of scrolling the page.
+- **The heart-rate warning shares the number's row.** BLE Required sits on the right of that row. The clock and the counts stay one full row under it, instead of a row that only holds the warning.
+- **HRV is purple on the graph.** It is no longer the same light green as the resting line. The learned average and the threshold built from that average are dotted lines, so you can see the live HRV against them.
+- **HRV settings fill the tile row.** Window, change, and combine sit in the same grid as the other heart-rate tiles. A tablet no longer leaves empty banks when HRV is on.
+
 ## 1.1.4.33-fork.23
 
 - **The clock sits with the session counts.** It left the top bar, which was wider than a phone. Time, edges, and pauses are one row under the heart rate, and that row wraps instead of scrolling the page sideways.

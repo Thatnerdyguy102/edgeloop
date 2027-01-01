@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeChartScale, shouldDrawPullbackLine, CHART_SAMPLES } from './chart.js';
+import { readFileSync } from 'node:fs';
+import { computeChartScale, shouldDrawPullbackLine, hrvGuideLevels, HRV_TRACE, CHART_SAMPLES } from './chart.js';
 
 describe('computeChartScale', () => {
     it('places resting near 15% and max near 85% of the graph', () => {
@@ -56,5 +57,32 @@ describe('shouldDrawPullbackLine', () => {
         assert.equal(shouldDrawPullbackLine(NaN, 140), false);
         assert.equal(shouldDrawPullbackLine(null, 140), false);
         assert.equal(shouldDrawPullbackLine(133, undefined), true);
+    });
+});
+
+describe('hrvGuideLevels', () => {
+    it('puts the edge under the average when HRV is expected to drop', () => {
+        const guide = hrvGuideLevels(40, 60, 'drop');
+        assert.equal(guide.baseline, 40);
+        assert.equal(guide.edge, 16);
+    });
+
+    it('puts the edge above the average when HRV is expected to rise', () => {
+        const guide = hrvGuideLevels(40, 25, 'rise');
+        assert.equal(guide.edge, 50);
+    });
+
+    it('draws nothing until there is an average', () => {
+        assert.equal(hrvGuideLevels(0, 60), null);
+        assert.equal(hrvGuideLevels(null, 60), null);
+    });
+
+    it('paints HRV purple and its average as dots, not the teal resting dash', () => {
+        assert.equal(HRV_TRACE, '#e879f9');
+        const src = readFileSync(new URL('./chart.js', import.meta.url), 'utf8');
+        assert.match(src, /setLineDash\(\[1,\s*3\]\)/);
+        assert.match(src, /strokeStyle = '#14b8a6'/);
+        assert.doesNotMatch(src, /HRV_TRACE = '#14b8a6'/);
+        assert.doesNotMatch(src, /HRV_TRACE = '#2dd4bf'/);
     });
 });

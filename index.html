@@ -253,15 +253,12 @@
       align-items: start;
       gap: 0.375rem;
     }
-    @media (min-width: 500px) {
+    @media (min-width: 720px) {
       #hrSetupTiles {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-      }
-      #hrSetupTiles:has(#dualMaxTile:not(.hidden)) {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
       }
     }
-    #hrSetupTiles > .hr-tile {
+    #hrSetupTiles .hr-tile {
       min-width: 0;
       justify-content: flex-start;
     }
@@ -272,10 +269,9 @@
     #liveCalibrationInfo {
       grid-column: 1 / -1;
     }
-    /* On a phone the tools take the next line of the title bar, as icons.
-       Words return once the row is wide enough to hold them. */
+    /* The tagline is the wide line. The role sits under the name so the
+       icons can share the title row. */
     @media (max-width: 639px) {
-      #headerTools { flex-basis: 100%; }
       #appTagline { display: none; }
     }
     #sessionStats { min-width: 0; max-width: 100%; }
@@ -577,44 +573,42 @@
 
     <!-- Header -->
     <header id="appHeader" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-slate-800/80 pb-2.5">
-      <div class="flex items-center gap-2 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
         <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-rose-500 shadow-md shrink-0">
           <svg class="w-5 h-5 stroke-current" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 18h3.5l2.5-7 2 4.5 3-10.5h4.5l2.5 8 2-3H22" />
           </svg>
         </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
-            <h1 class="text-lg sm:text-xl font-black tracking-wide text-rose-500">EDGE<span class="text-white">LOOP</span></h1>
-            <span id="roleIndicator" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 uppercase">Local Host</span>
-          </div>
-          <p id="appTagline" class="text-[9px] sm:text-[10px] text-slate-500 truncate">Autonomous Biofeedback Edging System</p>
+        <div class="min-w-0 leading-none">
+          <h1 class="text-lg sm:text-xl font-black tracking-wide text-rose-500">EDGE<span class="text-white">LOOP</span></h1>
+          <span id="roleIndicator" class="inline-block mt-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 uppercase">Local Host</span>
+          <p id="appTagline" class="text-[9px] sm:text-[10px] text-slate-500 truncate mt-0.5">Autonomous Biofeedback Edging System</p>
         </div>
       </div>
 
-      <div id="headerTools" class="flex flex-wrap items-center gap-1 sm:gap-1.5">
-        <button id="guideBtn" type="button" aria-label="Guide" title="Guide" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
+      <div id="headerTools" class="flex flex-wrap items-center justify-end gap-1 ml-auto">
+        <button id="guideBtn" type="button" aria-label="Guide" title="Guide" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           <span class="hidden md:inline">Guide</span>
         </button>
 
-        <button id="historyBtn" type="button" aria-label="History" title="History" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
+        <button id="historyBtn" type="button" aria-label="History" title="History" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           <span class="hidden md:inline">History</span>
         </button>
 
-        <button id="sessionParamsHeaderBtn" type="button" aria-label="Session Setup" title="Session Setup" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
+        <button id="sessionParamsHeaderBtn" type="button" aria-label="Session Setup" title="Session Setup" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span class="hidden md:inline">Setup</span>
         </button>
 
-        <button id="playerHeaderBtn" type="button" aria-label="Player" title="Player" aria-controls="playerSection" aria-expanded="false" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-sky-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
+        <button id="playerHeaderBtn" type="button" aria-label="Player" title="Player" aria-controls="playerSection" aria-expanded="false" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-sky-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
           <span class="hidden md:inline">Player</span>
         </button>
 
         <div class="relative shrink-0">
-          <button id="partnerShareBtn" type="button" aria-label="Share control" title="Share control" class="bg-purple-950/60 hover:bg-purple-900 border border-purple-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
+          <button id="partnerShareBtn" type="button" aria-label="Share control" title="Share control" class="bg-purple-950/60 hover:bg-purple-900 border border-purple-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
             <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
             <span class="hidden md:inline">Share</span>
           </button>
@@ -1342,6 +1336,32 @@
                   <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
                 </div>
               </div>
+              <div class="hr-tile hrv-detail-tile hidden" id="hrvWindowTile">
+                <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
+                <div class="hr-tile-control">
+                  <input id="hrvWindowSecondsInput" type="number" min="10" max="120" value="30" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
+                  <span class="text-[10px] text-slate-500">s</span>
+                </div>
+              </div>
+              <div class="hr-tile hrv-detail-tile hidden" id="hrvChangeTile">
+                <label for="hrvThresholdPercentInput" class="hr-tile-label">HRV change</label>
+                <div class="hr-tile-control">
+                  <input id="hrvThresholdPercentInput" type="number" min="5" max="80" value="60" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
+                  <span class="text-[10px] text-slate-500">%</span>
+                </div>
+                <span id="liveSessionHrv" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
+              </div>
+              <div class="hr-tile hrv-detail-tile hidden" id="hrvCombineTile">
+                <label for="hrvCombineSelect" class="hr-tile-label">Combine with HR</label>
+                <div class="hr-tile-control">
+                  <select id="hrvCombineSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg py-1 text-[10px] text-slate-200 outline-none">
+                    <option value="agree" selected>Agree unless one is strong</option>
+                    <option value="either">HR or HRV</option>
+                    <option value="both">HR and HRV</option>
+                    <option value="hrv">HRV only</option>
+                  </select>
+                </div>
+              </div>
               <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on. Save keeps the tuned numbers for next time.</p>
             </div>
           <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
@@ -1363,42 +1383,31 @@
               </div>
             </div>
           </div>
-            <div id="hrvMainControls" class="hidden flex flex-wrap items-stretch gap-1.5">
-              <div class="hr-tile">
-                <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
-                <div class="hr-tile-control">
-                  <input id="hrvWindowSecondsInput" type="number" min="10" max="120" value="30" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
-                  <span class="text-[10px] text-slate-500">s</span>
-                </div>
+            <div class="flex flex-wrap items-end gap-x-2 gap-y-1">
+              <div class="flex items-end gap-1.5 shrink-0">
+                <span class="text-3xl sm:text-4xl font-black text-rose-500 font-mono leading-none" id="hrDisplay">--</span>
+                <span class="text-xs text-slate-400 font-mono pb-0.5">BPM</span>
+                <span id="hrvReadout" class="hidden items-baseline gap-1" title="RMSSD over the HRV window">
+                  <span class="text-lg font-black text-fuchsia-400 font-mono" id="hrvDisplay">--</span>
+                  <span class="text-[10px] text-fuchsia-300/80 font-mono">ms</span>
+                </span>
               </div>
-              <div class="hr-tile">
-                <label for="hrvThresholdPercentInput" class="hr-tile-label">HRV change</label>
-                <div class="hr-tile-control">
-                  <input id="hrvThresholdPercentInput" type="number" min="5" max="80" value="60" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1 font-mono text-center text-xs font-bold text-slate-200 outline-none">
-                  <span class="text-[10px] text-slate-500">%</span>
-                </div>
-                <span id="liveSessionHrv" class="hidden text-[9px] font-mono text-teal-300 leading-tight text-center"></span>
+              <div id="hrStatusCluster" class="flex flex-1 flex-wrap items-center justify-end gap-1 min-w-0">
+                <span id="hrWarningTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800 text-rose-300">BLE REQUIRED</span>
+                <span id="simActiveTag" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300">SIMULATOR ACTIVE</span>
+                <span id="hrContactHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300" title="The sensor is transmitting but reports no pulse. Wet the electrodes or tighten the strap / watch band.">NO SKIN CONTACT</span>
+                <span id="hrHoldHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300" title="No fresh reading yet; the last valid pulse is kept until the signal-loss timeout.">HOLDING LAST READING</span>
+                <span id="hrSignalBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300">SIGNAL RESTORED</span>
+                <span id="warmupBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-700 text-amber-300">WARM-UP: <span id="warmupRemainingText">5:00</span></span>
+                <span id="dualStimBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300">DUAL MAX 125</span>
+                <span id="decayBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-700 text-sky-300">DECAY: -<span id="decayAmountText">0</span> BPM</span>
+                <span id="learnBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300">LEARNED -<span id="learnAmountText">0</span> BPM</span>
+                <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-700 text-rose-300" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span> BPM</span>
+                <span id="edgeHoldBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300" title="Pulse relative to this percent of Climax HR is the pullback trigger">HOLD TO <span id="edgeHoldText">140</span></span>
+                <span id="micActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300">MIC LISTEN</span>
+                <button id="micReenableBtn" type="button" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 hover:bg-amber-900 cursor-pointer" title="Browsers only grant the microphone after a tap">Tap to re-enable microphone</button>
               </div>
-              <div class="hr-tile" style="flex: 1.6 1 9rem;">
-                <label for="hrvCombineSelect" class="hr-tile-label">Combine with HR</label>
-                <div class="hr-tile-control">
-                  <select id="hrvCombineSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg py-1 text-[10px] text-slate-200 outline-none">
-                    <option value="agree" selected>Agree unless one is strong</option>
-                    <option value="either">HR or HRV</option>
-                    <option value="both">HR and HRV</option>
-                    <option value="hrv">HRV only</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-3xl sm:text-4xl font-black text-rose-500 font-mono" id="hrDisplay">--</span>
-              <span class="text-xs text-slate-400 font-mono">BPM</span>
-              <span id="hrvReadout" class="hidden items-baseline gap-1 ml-2" title="RMSSD over the HRV window">
-                <span class="text-lg font-black text-teal-400 font-mono" id="hrvDisplay">--</span>
-                <span class="text-[10px] text-slate-400 font-mono">ms RMSSD</span>
-              </span>
-              <span id="sessionStats" class="ml-auto flex flex-wrap items-end justify-end gap-x-3 gap-y-1 min-w-0 max-w-full">
+              <span id="sessionStats" class="basis-full flex flex-wrap items-end justify-between gap-x-2 gap-y-1 min-w-0">
                 <span class="text-right">
                   <span id="timerSubLabel" class="block text-[9px] text-slate-500 uppercase font-semibold leading-tight">Active Time</span>
                   <span id="sessionTimer" class="block text-lg font-black text-slate-200 font-mono leading-none">00:00</span>
@@ -1425,21 +1434,7 @@
                   <span id="cameEarlyCount" class="block text-lg font-black text-amber-300 font-mono leading-none">0</span>
                 </span>
               </span>
-              <span id="hrWarningTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800 text-rose-300 ml-1">BLE REQUIRED</span>
-              <span id="simActiveTag" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300 ml-1">SIMULATOR ACTIVE</span>
-              <span id="hrContactHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 ml-1" title="The sensor is transmitting but reports no pulse. Wet the electrodes or tighten the strap / watch band.">NO SKIN CONTACT</span>
-              <span id="hrHoldHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300 ml-1" title="No fresh reading yet; the last valid pulse is kept until the signal-loss timeout.">HOLDING LAST READING</span>
-              <span id="hrSignalBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300 ml-1">SIGNAL RESTORED</span>
-              <span id="warmupBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-700 text-amber-300 ml-1">WARM-UP: <span id="warmupRemainingText">5:00</span></span>
-              <span id="dualStimBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300 ml-1">DUAL MAX 125</span>
-              <span id="decayBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-700 text-sky-300 ml-1">DECAY: -<span id="decayAmountText">0</span> BPM</span>
-              <span id="learnBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 ml-1">LEARNED -<span id="learnAmountText">0</span> BPM</span>
-              <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-700 text-rose-300 ml-1" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span> BPM</span>
-              <span id="edgeHoldBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300 ml-1" title="Pulse relative to this percent of Climax HR is the pullback trigger">HOLD TO <span id="edgeHoldText">140</span></span>
-              <span id="micActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300 ml-1">MIC LISTEN</span>
-              <button id="micReenableBtn" type="button" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 hover:bg-amber-900 ml-1 cursor-pointer" title="Browsers only grant the microphone after a tap">Tap to re-enable microphone</button>
             </div>
-          </div>
           <p id="calibrationHint" class="hidden text-[9px] text-slate-400 leading-snug"></p>
 
           <!-- 60-Second Real-Time Canvas -->
@@ -1447,7 +1442,7 @@
             <canvas id="hrChart" class="block w-full h-20 sm:h-24 bg-slate-950 rounded-xl border border-slate-800/80"></canvas>
             <div class="absolute top-1 right-2 flex gap-2 text-[8px] font-bold pointer-events-none">
               <span class="text-rose-400">HR</span>
-              <span class="text-teal-300">HRV</span>
+              <span class="text-fuchsia-400">HRV</span>
             </div>
             <div id="staleAlert" class="absolute inset-0 bg-slate-950/85 backdrop-blur-[1px] rounded-xl flex items-center justify-center text-center px-3 text-xs font-bold text-rose-400 hidden">
               <span id="staleAlertText">WATCHDOG: NO HEART-RATE READING, MOTORS HALTED</span>
@@ -1584,7 +1579,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.23</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.24</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

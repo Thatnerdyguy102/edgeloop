@@ -100,7 +100,7 @@ import {
     clampHrvSlightHrvPercent
 } from './hrv.js';
 import { FOCUS_LOST_TEXT, pageIsInFront } from './page-focus.js';
-import { drawTelemetryChart, shouldDrawPullbackLine, watchChartResize } from './chart.js';
+import { drawTelemetryChart, hrvGuideLevels, shouldDrawPullbackLine, watchChartResize } from './chart.js';
 import { connectBleHeartRate, reconnectPermittedHeartRate, disconnectBle, isBleConnected, isBleReconnecting, bindBlePageLifecycle } from './hardware/ble.js';
 import { describeBluetoothSupport, describeBleError } from './hardware/ble-protocol.js';
 import { createHrWatchdog, clampStaleSeconds } from './hr-watchdog.js';
@@ -3008,7 +3008,11 @@ function redrawChart() {
     const chartEl = document.getElementById('hrChart');
     if (!chartEl) return;
     const triggerHr = Number.isFinite(state.edgeTriggerHr) ? state.edgeTriggerHr : undefined;
-    drawTelemetryChart(chartEl, state.history, state.effectiveMinHr, state.effectiveMaxHr, triggerHr, state.hrvHistory);
+    const snap = hrvSnapshotCache;
+    const hrvGuides = snap && snap.enabled && Number.isFinite(snap.baselineMs)
+        ? hrvGuideLevels(snap.baselineMs, snap.config && snap.config.thresholdPercent, snap.config && snap.config.direction)
+        : null;
+    drawTelemetryChart(chartEl, state.history, state.effectiveMinHr, state.effectiveMaxHr, triggerHr, state.hrvHistory, hrvGuides);
 }
 
 // 1-Second Master Clock
@@ -9266,11 +9270,10 @@ renderSecondaryVisibility();
 
 function renderHrvSettingsVisibility() {
     const on = advancedSettings.hrvEnabled === true;
-    const main = document.getElementById('hrvMainControls');
-    if (main) {
-        main.classList.toggle('hidden', !on);
-        main.style.display = on ? '' : 'none';
-    }
+    document.querySelectorAll('.hrv-detail-tile').forEach((el) => {
+        el.classList.toggle('hidden', !on);
+        el.style.display = on ? '' : 'none';
+    });
     const setup = document.getElementById('hrvSetupBlock');
     if (setup) {
         setup.classList.toggle('hidden', !on);
