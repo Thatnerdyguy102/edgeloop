@@ -1,4 +1,5 @@
 import { state, advancedSettings, SETTING_KEYS, SETTING_DEFAULTS } from './state.js';
+import { MIRROR_SETTING_KEYS } from './peer-messages.js';
 import {
     calculateEngineOutputs,
     resolveEngineMode,
@@ -384,7 +385,7 @@ const handyHsp = (!isRemotePage && scriptFeed) ? createHandyHsp({
 }) : null;
 let handyHspReleasing = null;
 const remoteRoom = isRemoteMirror ? mirrorRoom : (isRemoteController ? partnerRoom : viewerRoom);
-const remoteRoleLabel = isRemoteMirror ? 'VR Control' : (isRemoteViewer ? 'Viewer' : 'Remote Controller');
+const remoteRoleLabel = isRemoteMirror ? '1:1 Controller' : (isRemoteViewer ? 'Viewer' : 'Remote Controller');
 // Set when the host link died (peer close / error / silent telemetry).
 let remoteLinkLost = false;
 
@@ -680,6 +681,11 @@ function paintRecap() {
     const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
     const secs = String(seconds % 60).padStart(2, '0');
     el.textContent = `${mins}:${secs} · ${recap.edges || 0} edges · ${recap.pauses || 0} pauses · ${recap.climaxes || 0} climaxes · ${recap.cameEarly || 0} early`;
+    const logBtn = document.getElementById('recapLogBtn');
+    if (logBtn && isRemotePage) {
+        logBtn.disabled = true;
+        logBtn.title = 'The log downloads on the device that holds the toys.';
+    }
 }
 
 function paintSessionControls(resumeWait) {
@@ -1125,6 +1131,11 @@ function applySpeedWindow(edited) {
     let fastest = clampSpeedBound(document.getElementById('speedFastestInput')?.value, 100);
     if (edited === 'slowest' && slowest > fastest) fastest = slowest;
     if (edited === 'fastest' && fastest < slowest) slowest = fastest;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { speedSlowest: slowest, speedFastest: fastest } });
+        return;
+    }
+    if (isRemotePage) return;
     advancedSettings.speedSlowest = slowest;
     advancedSettings.speedFastest = fastest;
     paintSpeedWindow();
@@ -3848,6 +3859,10 @@ resetBtn?.addEventListener('click', () => {
 
 // Came Early & Learning Profile
 function persistSettings() {
+    // The remote page keeps the host's setup in memory so the form can show it.
+    // Writing that blob would replace this browser's own saved settings.
+    const remoteQuery = new URLSearchParams(location.search);
+    if (remoteQuery.has('partner') || remoteQuery.has('group_sub') || remoteQuery.has('vr')) return false;
     const saved = safeSet('edgeloop_advanced_settings', advancedSettings);
     if (!saved) console.warn('Settings could not be saved (storage full or unavailable)');
     return saved;
@@ -3960,7 +3975,22 @@ document.getElementById('focusWarningToggle')?.addEventListener('change', (event
 paintFocusWarningToggle();
 scheduleFocusLostPaint();
 
+function sessionLimitsPayload() {
+    const limits = readHrLimits();
+    return {
+        minHr: limits.minHr,
+        maxHr: limits.maxHr,
+        dualMaxHr: limits.dualMaxHr,
+        durationMode: state.durationMode,
+        durationFixedMinutes: document.getElementById('paramFixedInput')?.value,
+        durationMinMinutes: document.getElementById('paramMinInput')?.value,
+        durationMaxMinutes: document.getElementById('paramMaxInput')?.value,
+        endgameType: state.endgameType
+    };
+}
+
 function persistSessionLimits(immediate = false) {
+    if (isRemoteMirror) sendPeerCommand({ type: 'SET_SETTINGS', settings: sessionLimitsPayload() });
     if (isRemotePage) return false;
     const limits = readHrLimits();
     Object.assign(advancedSettings, sanitizeSessionLimits({
@@ -4206,11 +4236,16 @@ cameEarlyBtn?.addEventListener('click', () => {
 });
 
 document.getElementById('wipeLearningBtn')?.addEventListener('click', () => {
-    if (confirm("Reset local bio-learning memory? Your typed Climax HR will be used with no offset.")) {
-        advancedSettings.learningProfile = { breakthroughEvents: 0, suggestedMaxHrOffset: 0, lastBreakthroughHr: null };
-        persistSettings();
-        renderLearningStatus();
+    if (!confirm("Reset local bio-learning memory? Your typed Climax HR will be used with no offset.")) return;
+    const cleared = { breakthroughEvents: 0, suggestedMaxHrOffset: 0, lastBreakthroughHr: null };
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { learningProfile: cleared } });
+        return;
     }
+    if (isRemotePage) return;
+    advancedSettings.learningProfile = cleared;
+    persistSettings();
+    renderLearningStatus();
 });
 
 // Force Orgasm Overdrive. The state and button look live in one place so the
@@ -4645,6 +4680,7 @@ function paintKeybinds() {
 
 function assignBind(bind) {
     if (!listeningBind || !bind) return;
+    if (isRemoteController || isRemoteViewer) return;
     const next = sanitizeKeybinds(advancedSettings.keybinds);
     for (const action of KEYBIND_ACTIONS) {
         const current = next[action];
@@ -4655,7 +4691,8 @@ function assignBind(bind) {
     next[listeningBind] = bind;
     advancedSettings.keybinds = next;
     listeningBind = null;
-    persistSettings();
+    if (isRemoteMirror) sendPeerCommand({ type: 'SET_SETTINGS', settings: { keybinds: next } });
+    else persistSettings();
     paintKeybinds();
 }
 
@@ -4784,6 +4821,19 @@ document.getElementById('wizardCalibrateBtn')?.addEventListener('click', () => {
 });
 
 document.getElementById('calibrateBtn')?.addEventListener('click', () => {
+    if (isRemoteMirror) {
+        if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN') {
+            alert('Stop the session before starting Calibration.');
+            return;
+        }
+        if (state.activeMode === 'calibrate' || state.gameMode === 'calibrate') {
+            sendPeerCommand({ type: 'CALIBRATE', pass: 'off' });
+            return;
+        }
+        const ok = confirm('Start calibration on this session? Edged saves the heart rate you are on. Finished me saves the orgasm. The toys already connected on the host decide single or dual.');
+        if (ok) sendPeerCommand({ type: 'CALIBRATE', pass: 'start' });
+        return;
+    }
     if (state.activeMode === 'calibrate' || state.gameMode === 'calibrate') {
         leaveCalibration();
         syncTelemetry();
@@ -4839,6 +4889,20 @@ if (!isRemotePage) {
         el?.addEventListener('click', (e) => e.stopPropagation());
         el?.addEventListener('change', persistTrainSettings);
     });
+} else if (isRemoteMirror) {
+    ['trainHoldSecondsInput', 'trainEdgesInput'].forEach((id) => {
+        const el = document.getElementById(id);
+        el?.addEventListener('click', (e) => e.stopPropagation());
+        el?.addEventListener('change', () => {
+            sendPeerCommand({
+                type: 'SET_SETTINGS',
+                settings: {
+                    trainHoldSeconds: document.getElementById('trainHoldSecondsInput')?.value,
+                    trainEdges: document.getElementById('trainEdgesInput')?.value
+                }
+            });
+        });
+    });
 }
 
 // Pop-up Modals Router
@@ -4884,7 +4948,15 @@ function openModal(type) {
         warnSerialUnsupported();
     }
     else if (type === 'History' && modalTitle) { modalTitle.textContent = "Session History & Funscripts"; modals.History?.classList.remove('hidden'); renderHistory(); }
-    else if (type === 'Params' && modalTitle) { modalTitle.textContent = "Session Setup"; modals.Params?.classList.remove('hidden'); renderLearningStatus(); syncParamsUI(); }
+    else if (type === 'Params' && modalTitle) {
+        modalTitle.textContent = "Session Setup";
+        modals.Params?.classList.remove('hidden');
+        renderLearningStatus();
+        // Once the host's setup is on screen, syncing again would blank the
+        // fields a remote page is allowed to edit and Apply would send the
+        // factory numbers.
+        if (!(isRemotePage && state.remoteSetupSeen)) syncParamsUI();
+    }
     else if (type === 'Partner' && modalTitle) { modalTitle.textContent = "Share Control Hub"; modals.Partner?.classList.remove('hidden'); setupPartnerHost(); }
     else if (type === 'Legal' && modalTitle) { modalTitle.textContent = "Legal & Medical Disclaimer"; modals.Legal?.classList.remove('hidden'); }
     else if (type === 'Changelog' && modalTitle) {
@@ -5355,15 +5427,24 @@ function commitWarmup() {
 }
 
 document.getElementById('warmupToggle')?.addEventListener('change', (e) => {
-    if (isRemotePage) return;
+    if (isRemoteViewer || isRemoteController) return;
     const on = Boolean(e.target.checked);
+    const minutes = Math.max(0, Math.min(10, parseInt(document.getElementById('warmupInput')?.value, 10) || 0));
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { warmupEnabled: on && minutes > 0, warmupMinutes: on && minutes <= 0 ? 5 : minutes } });
+        return;
+    }
     advancedSettings.warmupEnabled = on;
     if (on && !(Number(advancedSettings.warmupMinutes) > 0)) advancedSettings.warmupMinutes = 5;
     commitWarmup();
 });
 document.getElementById('warmupInput')?.addEventListener('change', (e) => {
-    if (isRemotePage) return;
+    if (isRemoteViewer || isRemoteController) return;
     const minutes = Math.max(0, Math.min(10, parseInt(e.target.value, 10) || 0));
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { warmupMinutes: minutes, warmupEnabled: minutes > 0 } });
+        return;
+    }
     advancedSettings.warmupMinutes = minutes;
     advancedSettings.warmupEnabled = minutes > 0;
     commitWarmup();
@@ -5583,6 +5664,17 @@ document.getElementById('voiceCuesResetBtn')?.addEventListener('click', () => {
     advancedSettings.voiceCues = mergeVoiceCues({});
     advancedSettings.voiceEncourageSeconds = clampEncourageSeconds(advancedSettings.voiceEncourageSeconds);
     renderVoiceCueEditor();
+    if (isRemoteMirror) {
+        sendPeerCommand({
+            type: 'SET_SETTINGS',
+            settings: {
+                voiceCues: advancedSettings.voiceCues,
+                voiceEncourageSeconds: advancedSettings.voiceEncourageSeconds
+            }
+        });
+        return;
+    }
+    if (isRemotePage) return;
     if (!persistSettings()) alert('The phrases were reset, but the browser refused to save them (storage full or unavailable).');
 });
 
@@ -5637,10 +5729,14 @@ document.getElementById('voiceCuesImportFile')?.addEventListener('change', (e) =
         const timerChanged = nextEncourage !== live.encourageSeconds;
         advancedSettings.voiceEncourageSeconds = nextEncourage;
         renderVoiceCueEditor();
-        // What was really written, not how many keys the file had: a value
-        // that is not a list of lines keeps the bank, so it is neither
-        // imported nor muted.
-        alert(voiceImportAlert(describeImport(parsed.cues), { saved: persistSettings(), timerChanged }));
+        const phrasePatch = {
+            voiceCues: advancedSettings.voiceCues,
+            voiceEncourageSeconds: advancedSettings.voiceEncourageSeconds
+        };
+        const saved = isRemoteMirror
+            ? (sendPeerCommand({ type: 'SET_SETTINGS', settings: phrasePatch }), true)
+            : (!isRemotePage && persistSettings());
+        alert(voiceImportAlert(describeImport(parsed.cues), { saved, timerChanged }));
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -5901,6 +5997,12 @@ document.getElementById('climaxCustomToggle')?.addEventListener('change', () => 
 });
 
 document.getElementById('recapSaveBtn')?.addEventListener('click', () => {
+    if (isRemoteMirror || isRemoteController) {
+        sendPeerCommand({ type: 'SAVE_THRESHOLDS' });
+        const el = document.getElementById('sessionRecapStats');
+        if (el) el.textContent += ' · Asked the host to save.';
+        return;
+    }
     const ok = saveLiveCalibrationValues();
     const el = document.getElementById('sessionRecapStats');
     if (el && state.recap) {
@@ -5909,10 +6011,74 @@ document.getElementById('recapSaveBtn')?.addEventListener('click', () => {
     }
 });
 
-document.getElementById('recapLogBtn')?.addEventListener('click', () => downloadLiveCalibrationLog());
+document.getElementById('recapLogBtn')?.addEventListener('click', () => {
+    if (isRemotePage) return;
+    downloadLiveCalibrationLog();
+});
+
+// What Apply sends to the host. The host keeps only the keys this role may
+// change, so a partner's copy of the stall guard never leaves this page.
+function collectRemoteSetup() {
+    saveHrvSettingsUi();
+    const voiceForm = currentVoiceCues();
+    return {
+        stallGuard: document.getElementById('stallGuardToggle')?.checked ?? true,
+        stallGuardSeconds: document.getElementById('stallGuardSecondsInput')?.value,
+        stallPauseSeconds: document.getElementById('stallPauseSecondsInput')?.value,
+        ceilingBehaviour: document.getElementById('ceilingBehaviourSelect')?.value === 'stop' ? 'stop' : 'crawl',
+        crawlPercent: document.getElementById('crawlPercentInput')?.value,
+        orgasmSettleSeconds: document.getElementById('orgasmSettleSecondsInput')?.value,
+        forceSpeed: document.getElementById('forceSpeedSelect')?.value,
+        forceStroke: document.getElementById('forceStrokeSelect')?.value,
+        climaxCustom: document.getElementById('climaxCustomToggle')?.checked === true,
+        climaxSpeed: document.getElementById('climaxSpeedSelect')?.value,
+        climaxStroke: document.getElementById('climaxStrokeSelect')?.value,
+        climaxExit: document.getElementById('climaxExitSelect')?.value,
+        cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true,
+        edgeHoldPercent: document.getElementById('edgeHoldPercentInput')?.value,
+        adaptiveDecay: document.getElementById('adaptiveDecayToggle')?.checked ?? true,
+        decayEdgeCount: document.getElementById('decayEdgeCountInput')?.value,
+        decayBpm: document.getElementById('decayBpmInput')?.value,
+        decayFloor: document.getElementById('decayFloorInput')?.value,
+        hrStaleSeconds: document.getElementById('hrStaleSecondsInput')?.value,
+        hrAutoResume: document.getElementById('hrAutoResumeToggle')?.checked ?? true,
+        warmupMinutes: document.getElementById('warmupInput')?.value,
+        warmupEnabled: document.getElementById('warmupToggle')?.checked === true,
+        voiceEnabled: document.getElementById('paramVoiceToggle')?.checked ?? false,
+        voiceLinesShown: document.getElementById('voiceLinesToggle')?.checked !== false,
+        voiceURI: document.getElementById('paramVoiceSelect')?.value || '',
+        voiceCues: voiceForm.cues,
+        voiceEncourageSeconds: voiceForm.encourageSeconds,
+        micEnabled: document.getElementById('paramMicToggle')?.checked ?? false,
+        micSensitivityThreshold: document.getElementById('micGateInput')?.value,
+        micBoostMaxBpm: document.getElementById('micBoostBpmInput')?.value,
+        trainHoldSeconds: document.getElementById('trainHoldSecondsInput')?.value,
+        trainEdges: document.getElementById('trainEdgesInput')?.value,
+        speedSlowest: document.getElementById('speedSlowestInput')?.value,
+        speedFastest: document.getElementById('speedFastestInput')?.value,
+        hrvEnabled: advancedSettings.hrvEnabled,
+        hrvWindowSeconds: advancedSettings.hrvWindowSeconds,
+        hrvThresholdPercent: advancedSettings.hrvThresholdPercent,
+        hrvSustainSeconds: advancedSettings.hrvSustainSeconds,
+        hrvBaselineSeconds: advancedSettings.hrvBaselineSeconds,
+        hrvBaselineMs: advancedSettings.hrvBaselineMs,
+        hrvWeight: advancedSettings.hrvWeight,
+        hrvCombine: advancedSettings.hrvCombine,
+        hrvDirection: advancedSettings.hrvDirection,
+        hrvStrongAlonePercent: advancedSettings.hrvStrongAlonePercent,
+        hrvSlightHrPercent: advancedSettings.hrvSlightHrPercent,
+        hrvSlightHrvPercent: advancedSettings.hrvSlightHrvPercent,
+        ...sessionLimitsPayload()
+    };
+}
 
 // Apply Session Setup
 document.getElementById('applyParamsBtn')?.addEventListener('click', async () => {
+    if (isRemoteMirror || isRemoteController) {
+        if (state.remoteSetupSeen) sendPeerCommand({ type: 'SET_SETTINGS', settings: collectRemoteSetup() });
+        closeModal();
+        return;
+    }
     advancedSettings.stallGuard = document.getElementById('stallGuardToggle')?.checked ?? true;
     advancedSettings.stallGuardSeconds = clampStallGuardSeconds(document.getElementById('stallGuardSecondsInput')?.value);
     advancedSettings.stallPauseSeconds = clampStallPauseSeconds(document.getElementById('stallPauseSecondsInput')?.value);
@@ -7460,6 +7626,15 @@ function setupPartnerHost() {
             } else if (cmd.type === 'SESSION_RESET') resetBtn?.click();
             else if (cmd.type === 'ORGASM_TOGGLE') orgasmBtn?.click();
             else if (cmd.type === 'CAME_EARLY') cameEarlyBtn?.click();
+            else if (cmd.type === 'SET_SETTINGS') applyRemoteSettings(cmd.settings);
+            else if (cmd.type === 'CALIBRATE') {
+                if (cmd.pass === 'off') leaveCalibration();
+                else if (state.sessionStatus !== 'RUNNING' && state.sessionStatus !== 'PAUSED' && state.sessionStatus !== 'RAMPDOWN') {
+                    const roles = stimulationRoles();
+                    armCalibration(roles.dual ? 'dual' : 'primary');
+                }
+            }
+            else if (cmd.type === 'SAVE_THRESHOLDS') saveLiveCalibrationValues();
             else if (cmd.type === 'MODE_CHANGE') {
                 applyModeSelection(cmd.mode, cmd.enabled);
                 syncTelemetry();
@@ -7515,14 +7690,17 @@ function lockViewerControls() {
 // Everything else is host-only (its handlers return or its state never
 // leaves the page), so it is locked rather than left looking clickable.
 const CONTROLLER_LOCKED_IDS = [
-    'cameEarlyBtn', 'edgedBtn', 'clearBtn', 'intensitySlider', 'speedSlowestInput', 'speedFastestInput', 'openParamsBtn', 'sessionParamsHeaderBtn',
+    'edgedBtn', 'clearBtn', 'intensitySlider', 'speedSlowestInput', 'speedFastestInput',
     'partnerShareBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
-    // The mode cards stay live (MODE_CHANGE is a legal command), but the two
-    // Edge Training numbers inside one of them are host-only settings.
-    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn'
+    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn',
+    'warmupToggle', 'warmupInput', 'durFixedBtn', 'durRangeBtn', 'durEndlessBtn',
+    'paramFixedInput', 'paramMinInput', 'paramMaxInput',
+    'hrvEnabledToggle', 'hrvWindowSecondsInput', 'hrvThresholdPercentInput', 'hrvCombineSelect'
 ];
 function lockControllerControls() {
     CONTROLLER_LOCKED_IDS.forEach((id) => lockElement(document.getElementById(id)));
+    lockPartnerSetup();
+    lockRemoteBackup();
 }
 
 // Re-applied after every telemetry frame because some renderers reset classes.
@@ -7533,18 +7711,42 @@ function lockRemoteControls() {
 }
 
 const MIRROR_LOCKED_IDS = [
-    'cameEarlyBtn', 'openParamsBtn', 'sessionParamsHeaderBtn',
-    'partnerShareBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
-    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn'
+    'partnerShareBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode'
 ];
 function lockMirrorControls() {
     MIRROR_LOCKED_IDS.forEach((id) => lockElement(document.getElementById(id)));
+    lockRemoteBackup();
+}
+
+// A partner can open Session Setup for the climax options. Everything that
+// stops the toy for a fault, and everything that is not one of those options,
+// stays locked. The tab buttons stay so the rest is still visible.
+const PARTNER_SETUP_IDS = new Set([
+    'forceSpeedSelect', 'forceStrokeSelect', 'climaxCustomToggle', 'climaxSpeedSelect',
+    'climaxStrokeSelect', 'climaxExitSelect', 'cameEarlyMirrorToggle', 'orgasmSettleSecondsInput',
+    'applyParamsBtn', 'paramsTabGuardsBtn', 'paramsTabAudioBtn', 'paramsTabBackupBtn', 'paramsTabKeysBtn'
+]);
+function lockPartnerSetup() {
+    document.querySelectorAll('#modalBodyParams button, #modalBodyParams input, #modalBodyParams select, #modalBodyParams textarea').forEach((el) => {
+        if (el.id && PARTNER_SETUP_IDS.has(el.id)) return;
+        lockElement(el);
+    });
+}
+
+// Backup reads and writes the browser that holds the connection key.
+function lockRemoteBackup() {
+    ['exportSettingsBtn', 'exportIncludeKey', 'wipeLearningBtn'].forEach((id) => {
+        if (id === 'wipeLearningBtn' && isRemoteMirror) return;
+        lockElement(document.getElementById(id));
+    });
+    document.querySelectorAll('[data-file-label]').forEach(lockElement);
 }
 
 // The typed limits belong to the host: on a remote page the inputs only
 // mirror what the host reports.
 function lockRemoteLimitInputs() {
-    ['maxHr', 'dualMaxHr'].forEach((id) => {
+    if (isRemoteMirror) return;
+    ['minHr', 'maxHr', 'dualMaxHr'].forEach((id) => {
         const input = document.getElementById(id);
         if (!input) return;
         input.disabled = true;
@@ -7637,6 +7839,7 @@ function applyRemoteTelemetry(data) {
     }
     if (data.climaxSplit === true || data.climaxSplit === false) state.remoteClimaxSplit = data.climaxSplit;
     if (data.orgasmPhase !== undefined || data.climaxSplit !== undefined || data.orgasmMode !== undefined) paintClimaxButtons();
+    paintRemoteSetup(data.setup);
     if (data.ready !== undefined) state.remoteHostReady = data.ready;
     // Watchdog state is rendered, never evaluated, on a remote page.
     if (data.hrSignal) {
@@ -7652,7 +7855,9 @@ function applyRemoteTelemetry(data) {
 
     paintLiveHr();
     const maxInput = document.getElementById('maxHr');
-    if (maxInput) maxInput.value = state.effectiveMaxHr;
+    // The mirror edits the typed Climax HR. The working ceiling is a different
+    // number, and writing it here would be what Apply saved.
+    if (maxInput && !isRemoteMirror && document.activeElement !== maxInput) maxInput.value = state.effectiveMaxHr;
     const strokerVal = document.getElementById('strokerVal');
     const strokerBar = document.getElementById('strokerBar');
     const prostateVal = document.getElementById('prostateVal');
@@ -7682,12 +7887,132 @@ function applyRemoteTelemetry(data) {
 
 // A remote page renders the host's game settings; it never computes them.
 function renderRemoteHostSettings(data) {
-    const trainHold = document.getElementById('trainHoldSecondsInput');
-    const trainEdges = document.getElementById('trainEdgesInput');
-    const holdInput = document.getElementById('edgeHoldPercentInput');
-    if (trainHold && data.trainHoldSeconds !== undefined) trainHold.value = data.trainHoldSeconds;
-    if (trainEdges && data.trainEdges !== undefined) trainEdges.value = data.trainEdges;
-    if (holdInput && data.edgeHoldPercent !== undefined) holdInput.value = data.edgeHoldPercent;
+    const write = (id, value) => {
+        const el = document.getElementById(id);
+        if (!el || value === undefined || document.activeElement === el) return;
+        el.value = value;
+    };
+    write('trainHoldSecondsInput', data.trainHoldSeconds);
+    write('trainEdgesInput', data.trainEdges);
+    write('edgeHoldPercentInput', data.edgeHoldPercent);
+}
+
+function hostSetupSnapshot() {
+    const setup = {};
+    for (const key of MIRROR_SETTING_KEYS) setup[key] = advancedSettings[key];
+    return setup;
+}
+
+function applyRemoteSettings(patch) {
+    if (!patch || isRemotePage) return;
+    const micBefore = advancedSettings.micEnabled === true;
+    Object.assign(advancedSettings, patch);
+    syncGuardSettings();
+    syncWatchdogSettings();
+    if (patch.durationMode) state.durationMode = advancedSettings.durationMode;
+    if (patch.endgameType) {
+        state.endgameType = advancedSettings.endgameType;
+        highlightEndgameCard(state.endgameType);
+        renderModeDetail();
+    }
+    persistSettings();
+    syncParamsUI();
+    renderLearningStatus();
+    paintKeybinds();
+    if (Object.prototype.hasOwnProperty.call(patch, 'micEnabled') && advancedSettings.micEnabled !== micBefore) {
+        applyMicSetting(advancedSettings.micEnabled === true).catch(() => {});
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'scriptContinueAfterVideo')
+        && state.sessionStatus === 'RUNNING' && !state.endgameFired) {
+        if (!advancedSettings.scriptContinueAfterVideo) applyVideoSessionLength();
+        else {
+            state.scriptVideoClock = false;
+            if (Number.isFinite(state.configuredTargetSeconds)) state.chosenTargetSeconds = state.configuredTargetSeconds;
+        }
+        updateTimerDisplay();
+    }
+    updateEngine();
+    syncTelemetry();
+}
+
+let lastRemoteSetupKey = '';
+function remoteFormBusy() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return false;
+    return el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA';
+}
+
+// Paint the host's saved setup onto this page. Skip while a field is being
+// edited so a one-second refresh does not snap it back.
+function paintRemoteSetup(setup) {
+    if (!setup) return;
+    const key = JSON.stringify(setup);
+    if (key === lastRemoteSetupKey) return;
+    if (remoteFormBusy() || listeningBind) return;
+    state.remoteSetupSeen = true;
+    lastRemoteSetupKey = key;
+    Object.assign(advancedSettings, setup);
+    if (setup.durationMode) {
+        state.durationMode = setup.durationMode;
+        setDurationMode(setup.durationMode);
+    }
+    if (setup.endgameType) {
+        state.endgameType = setup.endgameType;
+        highlightEndgameCard(setup.endgameType);
+    }
+    if (Number.isFinite(setup.minHr) && Number.isFinite(setup.maxHr)) {
+        state.lastGoodHrLimits = {
+            minHr: setup.minHr,
+            maxHr: setup.maxHr,
+            dualMaxHr: Number.isFinite(setup.dualMaxHr) ? setup.dualMaxHr : setup.maxHr
+        };
+    }
+    const write = (id, value) => {
+        const el = document.getElementById(id);
+        if (!el || value === undefined || value === null) return;
+        el.value = String(value);
+    };
+    write('minHr', setup.minHr);
+    write('maxHr', setup.maxHr);
+    write('dualMaxHr', setup.dualMaxHr);
+    write('paramFixedInput', setup.durationFixedMinutes);
+    write('paramMinInput', setup.durationMinMinutes);
+    write('paramMaxInput', setup.durationMaxMinutes);
+    write('trainHoldSecondsInput', setup.trainHoldSeconds);
+    write('trainEdgesInput', setup.trainEdges);
+    write('edgeHoldPercentInput', setup.edgeHoldPercent);
+    write('crawlPercentInput', setup.crawlPercent);
+    write('orgasmSettleSecondsInput', setup.orgasmSettleSeconds);
+    write('stallGuardSecondsInput', setup.stallGuardSeconds);
+    write('stallPauseSecondsInput', setup.stallPauseSeconds);
+    write('decayEdgeCountInput', setup.decayEdgeCount);
+    write('decayBpmInput', setup.decayBpm);
+    write('decayFloorInput', setup.decayFloor);
+    write('hrStaleSecondsInput', setup.hrStaleSeconds);
+    write('micGateInput', setup.micSensitivityThreshold);
+    write('micBoostBpmInput', setup.micBoostMaxBpm);
+    const check = (id, on) => {
+        const el = document.getElementById(id);
+        if (el && on !== undefined) el.checked = on === true;
+    };
+    check('stallGuardToggle', setup.stallGuard);
+    check('adaptiveDecayToggle', setup.adaptiveDecay);
+    check('hrAutoResumeToggle', setup.hrAutoResume);
+    check('paramVoiceToggle', setup.voiceEnabled);
+    check('voiceLinesToggle', setup.voiceLinesShown);
+    check('paramMicToggle', setup.micEnabled);
+    const ceiling = document.getElementById('ceilingBehaviourSelect');
+    if (ceiling && setup.ceilingBehaviour) ceiling.value = setup.ceilingBehaviour === 'stop' ? 'stop' : 'crawl';
+    paintClimaxSettings();
+    paintWarmup();
+    paintSpeedWindow();
+    loadHrvSettingsUi();
+    renderHrvSettingsVisibility();
+    populateVoiceSelect();
+    renderVoiceCueEditor();
+    paintKeybinds();
+    renderLearningStatus();
+    renderModeDetail();
 }
 
 function syncTelemetry() {
@@ -7725,6 +8050,7 @@ function syncTelemetry() {
         orgasmMode: state.orgasmMode,
         orgasmPhase: state.orgasmPhase || 'off',
         climaxSplit: climaxDriveDiffers(climaxDrive()),
+        setup: hostSetupSnapshot(),
         ready: readiness.hrReady && readiness.toyReady,
         intensity: currentIntensity(handySession),
         hrSignal: {
@@ -7986,7 +8312,8 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
         card.addEventListener('click', () => {
             const next = card.getAttribute('data-stroke-model') === 'keep' ? 'keep' : 'cactus';
             advancedSettings.scriptStrokeModel = next;
-            persistSettings();
+            if (isRemoteMirror) sendPeerCommand({ type: 'SET_SETTINGS', settings: { scriptStrokeModel: next } });
+            else if (!isRemotePage) persistSettings();
             renderStrokeModel();
             updateEngine();
         });
@@ -8042,27 +8369,31 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
     });
     document.getElementById('playerClearPrimaryBtn')?.addEventListener('click', () => player?.clearPrimary());
     document.getElementById('playerClearSecondaryBtn')?.addEventListener('click', () => player?.clearSecondaryScript());
-    function bindClimaxSeconds(id, read, write) {
+    function bindClimaxSeconds(id, key, read, write) {
         const input = document.getElementById(id);
         if (!input) return;
         input.value = String(read());
         input.addEventListener('change', () => {
             const next = write(input.value);
             input.value = String(next);
-            persistSettings();
+            if (isRemoteMirror) sendPeerCommand({ type: 'SET_SETTINGS', settings: { [key]: next } });
+            else if (!isRemotePage) persistSettings();
         });
     }
     bindClimaxSeconds(
+        'scriptClimaxRampSeconds',
         'scriptClimaxRampSeconds',
         () => clampClimaxPhaseSeconds(advancedSettings.scriptClimaxRampSeconds, DEFAULT_CLIMAX_RAMP_SECONDS),
         (value) => { advancedSettings.scriptClimaxRampSeconds = clampClimaxPhaseSeconds(value, DEFAULT_CLIMAX_RAMP_SECONDS); return advancedSettings.scriptClimaxRampSeconds; }
     );
     bindClimaxSeconds(
         'scriptClimaxSeconds',
+        'scriptClimaxSeconds',
         () => clampClimaxSeconds(advancedSettings.scriptClimaxSeconds),
         (value) => { advancedSettings.scriptClimaxSeconds = clampClimaxSeconds(value); return advancedSettings.scriptClimaxSeconds; }
     );
     bindClimaxSeconds(
+        'scriptClimaxEaseSeconds',
         'scriptClimaxEaseSeconds',
         () => clampClimaxPhaseSeconds(advancedSettings.scriptClimaxEaseSeconds, DEFAULT_CLIMAX_EASE_SECONDS),
         (value) => { advancedSettings.scriptClimaxEaseSeconds = clampClimaxPhaseSeconds(value, DEFAULT_CLIMAX_EASE_SECONDS); return advancedSettings.scriptClimaxEaseSeconds; }
@@ -8072,7 +8403,9 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
         continueAfter.checked = Boolean(advancedSettings.scriptContinueAfterVideo);
         continueAfter.addEventListener('change', () => {
             advancedSettings.scriptContinueAfterVideo = continueAfter.checked;
-            persistSettings();
+            if (isRemoteMirror) sendPeerCommand({ type: 'SET_SETTINGS', settings: { scriptContinueAfterVideo: continueAfter.checked } });
+            else if (!isRemotePage) persistSettings();
+            if (isRemotePage) return;
             if (state.sessionStatus === 'RUNNING' && !state.endgameFired) {
                 if (!continueAfter.checked) applyVideoSessionLength();
                 else {
@@ -8448,10 +8781,31 @@ document.getElementById('liveCalibrationInfoBtn')?.addEventListener('click', () 
 
 function saveMainHrvControls() {
     saveHrvSettingsUi();
+    if (isRemoteMirror) {
+        sendPeerCommand({
+            type: 'SET_SETTINGS',
+            settings: {
+                hrvEnabled: advancedSettings.hrvEnabled,
+                hrvWindowSeconds: advancedSettings.hrvWindowSeconds,
+                hrvThresholdPercent: advancedSettings.hrvThresholdPercent,
+                hrvSustainSeconds: advancedSettings.hrvSustainSeconds,
+                hrvBaselineSeconds: advancedSettings.hrvBaselineSeconds,
+                hrvBaselineMs: advancedSettings.hrvBaselineMs,
+                hrvWeight: advancedSettings.hrvWeight,
+                hrvCombine: advancedSettings.hrvCombine,
+                hrvDirection: advancedSettings.hrvDirection,
+                hrvStrongAlonePercent: advancedSettings.hrvStrongAlonePercent,
+                hrvSlightHrPercent: advancedSettings.hrvSlightHrPercent,
+                hrvSlightHrvPercent: advancedSettings.hrvSlightHrvPercent
+            }
+        });
+        return;
+    }
+    if (isRemotePage) return;
     persistSettings();
     loadHrvSettingsUi();
     renderHrvSettingsVisibility();
-    if (!isRemotePage) updateEngine();
+    updateEngine();
 }
 for (const id of ['hrvEnabledToggle', 'hrvWindowSecondsInput', 'hrvThresholdPercentInput', 'hrvCombineSelect']) {
     document.getElementById(id)?.addEventListener('change', saveMainHrvControls);

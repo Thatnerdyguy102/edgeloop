@@ -35,6 +35,8 @@ export const state = {
     // 'off', 'push' (Force, not yet the climax), or 'climax'.
     orgasmPhase: 'off',
     orgasmArmedAt: 0,
+    // The host's session setup has been seen, so Apply does not send blanks.
+    remoteSetupSeen: false,
     // Host tells a remote page whether Climax would change the motors.
     remoteClimaxSplit: false,
     // Force Orgasm raises the WORKING ceiling by 1 BPM/s (capped) instead of

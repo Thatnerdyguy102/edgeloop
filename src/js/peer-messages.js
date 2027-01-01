@@ -12,6 +12,8 @@ import {
     MIN_TRAIN_EDGES,
     MAX_TRAIN_EDGES
 } from './session-rules.js';
+import { SETTING_KEYS } from './state.js';
+import { sanitizeSetting } from './settings-schema.js';
 
 export const PEER_ROLES = ['controller', 'viewer', 'mirror'];
 
@@ -27,6 +29,33 @@ export const HISTORY_LENGTH = 60;
 export const HR_MAX_BPM = 250;
 const SECONDS_MAX = 48 * 3600;
 const COUNT_MAX = 100000;
+
+// A partner may change the climax options. They may not change a stop that
+// exists so a lost sensor or a held edge cuts the toy.
+export const PARTNER_SETTING_KEYS = Object.freeze([
+    'forceSpeed', 'forceStroke', 'climaxCustom', 'climaxSpeed', 'climaxStroke',
+    'climaxExit', 'cameEarlyMirrors', 'orgasmSettleSeconds'
+]);
+
+// Internal or host-owned. A remote page never writes these. Calibration's
+// saved heart rate is written by the host when that run finishes.
+const REMOTE_BLOCKED_KEYS = new Set([
+    'envelopeMigrated', 'gammaCurve', 'edgeStrokeDepth', 'calibrationPrimaryHr'
+]);
+
+export const MIRROR_SETTING_KEYS = Object.freeze(
+    SETTING_KEYS.filter((name) => !REMOTE_BLOCKED_KEYS.has(name))
+);
+
+function sanitizeSettingsPatch(raw, allowed) {
+    if (!isPlainObject(raw)) return null;
+    const settings = {};
+    for (const key of allowed) {
+        if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+        settings[key] = sanitizeSetting(key, raw[key]);
+    }
+    return Object.keys(settings).length ? settings : null;
+}
 
 function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -81,6 +110,18 @@ export function sanitizeCommand(raw, role = 'controller') {
             const value = clampNumber(raw.value, 0, 100, true);
             return value === undefined ? null : { type: 'SET_INTENSITY', value };
         }
+        case 'SET_SETTINGS': {
+            const allowed = role === 'mirror' ? MIRROR_SETTING_KEYS : role === 'controller' ? PARTNER_SETTING_KEYS : [];
+            const settings = sanitizeSettingsPatch(raw.settings, allowed);
+            return settings ? { type: 'SET_SETTINGS', settings } : null;
+        }
+        case 'CALIBRATE': {
+            if (role !== 'mirror') return null;
+            if (raw.pass !== 'start' && raw.pass !== 'off') return null;
+            return { type: 'CALIBRATE', pass: raw.pass };
+        }
+        case 'SAVE_THRESHOLDS':
+            return { type: 'SAVE_THRESHOLDS' };
         default:
             return null;
     }
@@ -122,6 +163,7 @@ export function sanitizeTelemetry(raw) {
     out.climaxSplit = typeof raw.climaxSplit === 'boolean' ? raw.climaxSplit : undefined;
     out.climaxes = clampNumber(raw.climaxes, 0, COUNT_MAX, true);
     out.cameEarlyCount = clampNumber(raw.cameEarlyCount, 0, COUNT_MAX, true);
+    out.setup = sanitizeSettingsPatch(raw.setup, MIRROR_SETTING_KEYS) || undefined;
     out.ready = typeof raw.ready === 'boolean' ? raw.ready : undefined;
     out.intensity = clampNumber(raw.intensity, 0, 100, true);
 

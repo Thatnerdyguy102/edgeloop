@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sanitizeCommand, sanitizeTelemetry, HISTORY_LENGTH } from './peer-messages.js';
+import { sanitizeCommand, sanitizeTelemetry, HISTORY_LENGTH, PARTNER_SETTING_KEYS } from './peer-messages.js';
 
 describe('sanitizeCommand', () => {
     it('accepts the transport, orgasm and mode commands the controller UI exposes', () => {
@@ -38,6 +38,34 @@ describe('sanitizeCommand', () => {
         assert.equal(sanitizeCommand({ type: 'SESSION_STATE', status: 'RUNNING' }, 'viewer'), null);
         assert.equal(sanitizeCommand({ type: 'ORGASM_TOGGLE' }, 'viewer'), null);
         assert.equal(sanitizeCommand({ type: 'SESSION_RESET' }, 'viewer'), null);
+    });
+
+    it('lets a self remote change session setup and a partner change only the climax options', () => {
+        const mirror = sanitizeCommand({
+            type: 'SET_SETTINGS',
+            settings: { minHr: 72, stallGuard: false, calibrationPrimaryHr: 160, gammaCurve: 9, notASetting: 1 }
+        }, 'mirror');
+        assert.equal(mirror.settings.minHr, 72);
+        assert.equal(mirror.settings.stallGuard, false);
+        assert.equal(mirror.settings.calibrationPrimaryHr, undefined);
+        assert.equal(mirror.settings.gammaCurve, undefined);
+        assert.equal(mirror.settings.notASetting, undefined);
+
+        const partner = sanitizeCommand({
+            type: 'SET_SETTINGS',
+            settings: { forceSpeed: 'full', climaxExit: 'drop', stallGuard: false, minHr: 50 }
+        }, 'controller');
+        assert.equal(partner.settings.forceSpeed, 'full');
+        assert.equal(partner.settings.climaxExit, 'drop');
+        assert.equal(partner.settings.stallGuard, undefined);
+        assert.equal(partner.settings.minHr, undefined);
+        assert.ok(PARTNER_SETTING_KEYS.includes('cameEarlyMirrors'));
+
+        assert.equal(sanitizeCommand({ type: 'SET_SETTINGS', settings: { stallGuard: false } }, 'controller'), null);
+        assert.equal(sanitizeCommand({ type: 'CALIBRATE', pass: 'start' }, 'mirror').pass, 'start');
+        assert.equal(sanitizeCommand({ type: 'CALIBRATE', pass: 'start' }, 'controller'), null);
+        assert.deepEqual(sanitizeCommand({ type: 'SAVE_THRESHOLDS' }, 'controller'), { type: 'SAVE_THRESHOLDS' });
+        assert.equal(sanitizeCommand({ type: 'SET_SETTINGS', settings: { forceSpeed: 'full' } }, 'viewer'), null);
     });
 });
 

@@ -1476,7 +1476,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.16</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.17</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -2227,26 +2227,26 @@
       <!-- 6. Share Control Modal (1-on-1 vs Group Tabs) -->
       <div id="modalBodyPartner" class="space-y-3 hidden">
         <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
-          <button id="partnerTab1on1Btn" class="flex-1 py-1.5 rounded-lg bg-purple-600 text-white transition cursor-pointer">1-on-1 Control</button>
+          <button id="partnerTab1on1Btn" class="flex-1 py-1.5 rounded-lg bg-purple-600 text-white transition cursor-pointer leading-tight">1:1 Controller<span class="block text-[9px] font-semibold opacity-80">Partner or self remote</span></button>
           <button id="partnerTabGroupBtn" class="flex-1 py-1.5 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">Group Control</button>
         </div>
 
         <div id="partner1on1Section" class="space-y-2.5">
-          <p class="text-xs text-slate-400">Share this direct WebRTC link with a single controller. A second controller replaces the first.</p>
+          <p class="text-xs text-slate-400">Two links, one seat. A partner gets the session buttons plus the climax options. The VR link is you, on the headset: the same setup, thresholds, and toggles, with larger controls. A second link replaces the first. Pairing a strap or a toy still happens on this device.</p>
           <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
-            <div class="text-[9px] text-slate-500 uppercase font-semibold">1-on-1 Session URL</div>
+            <div class="text-[9px] text-slate-500 uppercase font-semibold">Partner link</div>
             <div class="flex gap-2">
               <input id="partnerShareUrl" type="text" readonly class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[10px] text-slate-300 select-all outline-none">
               <button id="copyShareUrlBtn" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition cursor-pointer">Copy</button>
             </div>
           </div>
           <div class="p-2.5 bg-slate-950 rounded-xl border border-emerald-900 space-y-1.5">
-            <div class="text-[9px] text-slate-500 uppercase font-semibold">VR full control URL</div>
+            <div class="text-[9px] text-slate-500 uppercase font-semibold">Self remote (VR)</div>
             <div class="flex gap-2">
               <input id="vrShareUrl" type="text" readonly class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[10px] text-slate-300 select-all outline-none">
               <button id="copyVrUrlBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1 rounded-lg transition cursor-pointer">Copy</button>
             </div>
-            <p class="text-[10px] text-slate-500 leading-snug">Headset page with larger controls. It can start, pause, mark Clear or Edged, move intensity, and ask this device to reconnect a paired heart-rate strap or the saved Handy. The Bluetooth chooser still opens here, not in the headset.</p>
+            <p class="text-[10px] text-slate-500 leading-snug">Headset page with larger controls. It can run the session, change Session Setup, thresholds, and the other toggles, and ask this device to reconnect a paired strap or the saved Handy. The Bluetooth chooser, connection keys, and backup stay on this device. The first time a microphone is allowed, allow it here.</p>
           </div>
           <div class="flex items-center justify-between text-xs text-slate-400 p-2 bg-slate-950 rounded-xl border border-slate-800">
             <span>Controller Status:</span>
@@ -2255,7 +2255,7 @@
         </div>
 
         <div id="partnerGroupSection" class="space-y-2.5 hidden">
-          <p class="text-xs text-slate-400">Share this link with any number of read-only viewers. They see the live telemetry exactly as the controller does, but every control is disabled. Only the 1-on-1 link can control the session.</p>
+          <p class="text-xs text-slate-400">Share this link with any number of read-only viewers. They see the live telemetry, but every control is disabled. Only a 1:1 controller link can change the session.</p>
           <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
             <div class="text-[9px] text-slate-500 uppercase font-semibold">Viewer Join Link</div>
             <div class="flex gap-2">
