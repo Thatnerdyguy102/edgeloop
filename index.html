@@ -267,8 +267,10 @@
     }
     #showSecondaryToggleWrap {
       flex-direction: row;
-      justify-content: center;
       align-items: center;
+    }
+    #liveCalibrationInfo {
+      grid-column: 1 / -1;
     }
     .hr-tile {
       flex: 1 1 6.25rem;
@@ -623,10 +625,23 @@
     </header>
 
     <div id="deviceBar" class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <p id="deviceNeedHint" class="text-[10px] text-slate-400 leading-snug">Connect a heart-rate monitor and one toy.</p>
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <p id="deviceNeedHint" class="text-[10px] text-slate-400 leading-snug min-w-0">Connect a heart-rate monitor and one toy.</p>
+            <div class="flex items-center gap-1.5 shrink-0 ml-auto">
             <button id="deviceMoreBtn" type="button" class="hidden shrink-0 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-200 cursor-pointer">Add a device</button>
+            <div id="showSecondaryToggleWrap" class="flex items-center gap-1 text-[9px] font-semibold text-slate-400">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <span id="showSecondaryLabel">No secondary</span>
+                <span class="relative inline-flex items-center">
+                  <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
+                  <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                </span>
+              </label>
+              <button type="button" id="showSecondaryInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="showSecondaryInfo" title="No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.">i</button>
+            </div>
+            </div>
           </div>
+          <p id="showSecondaryInfo" class="hidden text-[9px] text-slate-400 leading-snug">No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.</p>
           <div id="deviceCardGrid">
           <button id="cardBle" class="text-left p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition flex items-start gap-2 cursor-pointer min-w-0">
             <span id="dotBle" class="h-2 w-2 rounded-full bg-rose-500/30 border border-rose-500 shrink-0 mt-1"></span>
@@ -1060,17 +1075,6 @@
                   </div>
                 </div>
               </div>
-              <div id="showSecondaryToggleWrap" class="hr-tile flex-row flex-wrap items-center justify-center gap-1.5 text-[9px] font-semibold text-slate-400">
-                  <label class="flex items-center gap-1.5 cursor-pointer">
-                    <span id="showSecondaryLabel">No secondary</span>
-                    <span class="relative inline-flex items-center">
-                      <input id="showSecondaryToggle" type="checkbox" class="sr-only peer" aria-label="Show secondary">
-                      <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
-                    </span>
-                  </label>
-                  <button type="button" id="showSecondaryInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="showSecondaryInfo" title="No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.">i</button>
-                        <p id="showSecondaryInfo" class="hidden basis-full text-[9px] text-slate-400 leading-snug">No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.</p>
-        </div>
         </div>
 
         </div>
@@ -1335,8 +1339,8 @@
                   </label>
                   <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
                 </div>
-                <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">Off by default. Works in nearly any mode, including endless. When on, a pause you asked for (the pause button, the Handy power button, or the video pause) also marks a missed edge and tunes this session's thresholds. A lost signal does not. It tunes once when you pause, not when you resume. During Calibration those same pauses find the first line instead, and Live Edge turns on when that line locks. Turning it on turns session logging on; turning it off leaves logging on. Tuned values are only saved for next time when you press Save.</p>
               </div>
+              <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on. Save keeps the tuned numbers for next time.</p>
             </div>
           <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
           <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
@@ -1574,7 +1578,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.21</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.22</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

@@ -492,7 +492,10 @@ describe('player markup', () => {
         assert.doesNotMatch(html, /Stats Overlay/);
         assert.doesNotMatch(html, /id="playerHudPin"/);
         assert.match(html, /id="hudSessionSlot"/);
-        assert.match(html, /id="idleControlsToggle"/);
+        assert.match(html, /id="deviceMoreBtn"[\s\S]*id="showSecondaryToggleWrap"[\s\S]*id="deviceCardGrid"/);
+        assert.match(html, /#liveCalibrationInfo\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+        assert.ok(html.indexOf('id="calibrateBtn"') < html.indexOf('id="liveCalibrationInfo"'));
+        assert.doesNotMatch(html, /id="sessionLengthGroup"[\s\S]*id="showSecondaryToggle"/);
         assert.match(html, /id="clearBtn"[^>]*\bhidden\b/);
         assert.match(html, /id="edgedBtn"[^>]*\bhidden\b/);
         assert.match(html, /id="cameEarlyBtn"[^>]*\bhidden\b/);

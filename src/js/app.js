@@ -9233,6 +9233,12 @@ function renderSecondaryVisibility() {
         toggle.checked = showSecondaryWanted();
         const row = document.getElementById('showSecondaryToggleWrap');
         if (row) row.classList.toggle('hidden', connected);
+        const info = document.getElementById('showSecondaryInfo');
+        const infoBtn = document.getElementById('showSecondaryInfoBtn');
+        if (connected && info) {
+            info.classList.add('hidden');
+            infoBtn?.setAttribute('aria-expanded', 'false');
+        }
         const label = document.getElementById('showSecondaryLabel');
         if (label) label.textContent = showSecondaryWanted() ? 'Secondary shown' : 'No secondary';
     }
