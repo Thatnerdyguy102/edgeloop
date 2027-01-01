@@ -420,6 +420,8 @@ const resetBtn = document.getElementById('sessionResetBtn');
 const cameEarlyBtn = document.getElementById('cameEarlyBtn');
 const orgasmBtn = document.getElementById('orgasmBtn');
 const orgasmBtnText = document.getElementById('orgasmBtnText');
+const SHOW_IDLE_CONTROLS_KEY = 'edgeloop_show_idle_controls';
+state.showIdleControls = safeGet(SHOW_IDLE_CONTROLS_KEY, '') === 'yes';
 
 // Age Verification Handlers
 const ageOverlay = document.getElementById('ageOverlay');
@@ -600,7 +602,6 @@ function renderTransport(status) {
 function paintEdgedButton() {
     const btn = document.getElementById('edgedBtn');
     if (!btn) return;
-    btn.classList.remove('hidden');
     const calibrating = state.activeMode === 'calibrate';
     btn.title = calibrating
         ? 'You are on the edge. Saves this heart rate as your max and eases the toys down, before an orgasm.'
@@ -690,12 +691,13 @@ function paintRecap() {
 
 function paintSessionControls(resumeWait) {
     const live = sessionIsLive();
+    const show = controlsWanted();
     const paused = state.sessionStatus === 'PAUSED';
     const recapOn = state.sessionStatus === 'IDLE' && state.recap;
     stopBtn?.classList.add('hidden');
     const clear = document.getElementById('clearBtn');
     const edged = document.getElementById('edgedBtn');
-    const hideIdle = !live;
+    const hideIdle = !show;
     clear?.classList.toggle('hidden', hideIdle);
     edged?.classList.toggle('hidden', hideIdle);
     cameEarlyBtn?.classList.toggle('hidden', hideIdle);
@@ -713,11 +715,24 @@ function paintSessionControls(resumeWait) {
             clear.textContent = 'Clear';
             clear.title = 'Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge. While paused, resumes.';
         }
+    } else if (clear) {
+        clear.className = CLEAR_CLASS;
+        clear.disabled = false;
+        clear.textContent = 'Clear';
+        clear.title = 'Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge. While paused, resumes.';
     }
     paintClimaxButtons();
-    if (playPauseBtn) playPauseBtn.style.gridColumn = live ? '' : '1 / -1';
+    if (playPauseBtn) playPauseBtn.style.gridColumn = show ? '' : '1 / -1';
     if (isRemoteViewer) lockViewerControls();
 }
+
+document.getElementById('showIdleControlsToggle')?.addEventListener('change', (event) => {
+    state.showIdleControls = event.target.checked === true;
+    safeSet(SHOW_IDLE_CONTROLS_KEY, state.showIdleControls ? 'yes' : 'no');
+    paintSessionControls();
+});
+const showIdleControlsToggle = document.getElementById('showIdleControlsToggle');
+if (showIdleControlsToggle) showIdleControlsToggle.checked = state.showIdleControls === true;
 
 function climaxSplitNow() {
     if (isRemotePage) return state.remoteClimaxSplit === true;
@@ -750,11 +765,11 @@ function paintForceButton() {
 
 function paintClimaxButtons() {
     if (!cameEarlyBtn || !orgasmBtn) return;
-    const live = sessionIsLive();
+    const show = controlsWanted();
     const phase = state.orgasmPhase || 'off';
     const split = climaxSplitNow();
     const finishing = !isRemotePage && (state.activeMode === 'survival' || state.activeMode === 'calibrate');
-    const hideEarly = !live || (phase === 'push' && !split && !finishing);
+    const hideEarly = !show || (phase === 'push' && !split && !finishing);
     cameEarlyBtn.classList.toggle('hidden', hideEarly);
     const kicker = document.getElementById('cameEarlyKicker');
     const label = document.getElementById('cameEarlyLabel');
@@ -884,6 +899,10 @@ let channelConfig = null;
 
 function sessionIsLive() {
     return state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
+}
+
+function controlsWanted() {
+    return sessionIsLive() || state.showIdleControls === true;
 }
 
 function paintPlayerChannels() {

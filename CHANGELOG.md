@@ -4,6 +4,12 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.18
+
+- **Pause, climax, and Came Early counts have their own colors.** Pauses are red. Climaxes are blue. Came Early stays amber.
+- **Edged stays off until a session is running.** It was still sitting next to Start.
+- **Show controls anyway.** A small switch under the session buttons shows Clear, Edged, Came Early, and Force when nothing is running, including when no toy is connected. It stays off unless you turn it on.
+
 ## 1.1.4.33-fork.17
 
 - **The VR link is a 1:1 controller.** Session Setup, thresholds, warm-up, guards, voice, and the other toggles change the session on the phone or computer. Pairing, connection keys, and backup stay on that device, because that is where the toys and the key are. The first microphone permission still has to be allowed there.
