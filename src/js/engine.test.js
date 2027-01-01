@@ -500,6 +500,36 @@ describe('engine modes', () => {
         assert.ok(boxed.strokeMaxPercent <= 80);
     });
 
+    it('a custom Force speed and stroke replace the wave and the short lists', () => {
+        const parked = {
+            ...running,
+            activeMode: 'classic',
+            hr: 140,
+            edgeHr: 140,
+            isEdged: true,
+            ceilingBehaviour: 'stop',
+            intensityValue: 50,
+            orgasmMode: true,
+            orgasmBoost: 28,
+            orgasmFromPrimary: 40,
+            orgasmFromSecondary: 40,
+            orgasmFromStrokeMin: 0,
+            orgasmFromStrokeMax: 100,
+            orgasmSpeedPercent: 80,
+            orgasmStrokeMin: 15,
+            orgasmStrokeMax: 45
+        };
+        const samples = [];
+        for (let sessionSeconds = 0; sessionSeconds < 12; sessionSeconds += 1) {
+            samples.push(calculateEngineOutputs({ ...parked, sessionSeconds }));
+        }
+        assert.ok(samples.every((sample) => sample.primaryPercent === 80), 'custom speed does not wobble');
+        assert.ok(samples.every((sample) => sample.secondaryPercent === 80));
+        const landed = samples[samples.length - 1];
+        assert.equal(landed.strokeMinPercent, 15);
+        assert.equal(landed.strokeMaxPercent, 45);
+    });
+
     it('every tease mode keeps the stroker working until the pulse is close to the mark', () => {
         const modes = ['classic', 'finisher', 'milker', 'shortener', 'headplay', 'ultimate', 'bratty', 'ruin'];
         for (const mode of modes) {

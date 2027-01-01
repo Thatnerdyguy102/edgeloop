@@ -60,6 +60,8 @@ describe('sanitizeCommand', () => {
         assert.equal(partner.settings.stallGuard, undefined);
         assert.equal(partner.settings.minHr, undefined);
         assert.ok(PARTNER_SETTING_KEYS.includes('cameEarlyMirrors'));
+        assert.ok(PARTNER_SETTING_KEYS.includes('forceAdvanced'));
+        assert.ok(PARTNER_SETTING_KEYS.includes('intensityCreep'));
 
         assert.equal(sanitizeCommand({ type: 'SET_SETTINGS', settings: { stallGuard: false } }, 'controller'), null);
         assert.equal(sanitizeCommand({ type: 'CALIBRATE', pass: 'start' }, 'mirror').pass, 'start');
@@ -156,6 +158,9 @@ describe('sanitizeTelemetry', () => {
         assert.equal(t.cameEarlyCount, 1);
         assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', orgasmPhase: 'nope' }).orgasmPhase, undefined);
         assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', climaxSplit: 'yes' }).climaxSplit, undefined);
+        assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', clearAction: 'false-edge' }).clearAction, 'false-edge');
+        assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', clearAction: 'nope' }).clearAction, undefined);
+        assert.equal(sanitizeTelemetry({ type: 'TELEMETRY', creep: 8 }).creep, 8);
     });
 
     it('cleans the history and keeps only the newest 60 samples', () => {

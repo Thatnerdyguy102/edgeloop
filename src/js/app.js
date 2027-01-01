@@ -115,7 +115,7 @@ import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange 
 import { RUIN_RIDE_SECONDS, RUIN_LOCK_SECONDS } from './patterns.js';
 import { APP_VERSION, parseChangelog, GITHUB_CHANGELOG_URL, GITHUB_RELEASES_URL } from './version.js';
 import { approachMultiplier } from './approach.js';
-import { greenCommand } from './session-commands.js';
+import { greenCommand, clearButtonLabel, CLEAR_BUTTON_TIP } from './session-commands.js';
 import {
     FORCE_CANCEL_MS,
     sanitizeClimaxDrive,
@@ -123,6 +123,7 @@ import {
     policyFor,
     pushRelease
 } from './climax-drive.js';
+import { creepSettings, creepLimit, nextCreepExtra, playingIntensity } from './intensity-creep.js';
 import { nextRetryDelayMs } from './device-retry.js';
 import {
     connectIntifaceServer,
@@ -567,6 +568,7 @@ function pauseSession(voiceText = 'Paused.', source = 'button') {
     // counted. It does not add to the pause total.
     if (state.pauseReason !== 'edged') state.pausePendingCount = true;
     else state.pausePendingCount = false;
+    clearIntensityCreep();
     renderTransport('PAUSED');
     clearMicBoost(state);
     dispatchHardware(0, 0, 0, 100, true);
@@ -618,6 +620,7 @@ function showEdgeSource(source) {
 }
 
 function commitEdge({ countNnn = true, source = '' } = {}) {
+    clearIntensityCreep();
     state.edges += 1;
     if (source) showEdgeSource(source);
     const edgeEl = document.getElementById('edgeCount');
@@ -689,50 +692,66 @@ function paintRecap() {
     }
 }
 
-function paintSessionControls(resumeWait) {
+function paintClearFace(resumeWait) {
+    const clear = document.getElementById('clearBtn');
+    if (!clear) return;
+    const action = currentGreenDecision().action;
+    const face = clearButtonLabel(action);
+    const hide = !controlsWanted();
+    const nextClass = hide ? `${CLEAR_CLASS} hidden` : CLEAR_CLASS;
+    if (clear.className !== nextClass) clear.className = nextClass;
+    if (clear.textContent !== face) clear.textContent = face;
+    let wait = '';
+    if (action === 'resume') {
+        const reason = resumeWait !== undefined && resumeWait !== null
+            ? resumeWait
+            : (isRemotePage ? '' : (transportWaitingReason() || ''));
+        wait = reason || '';
+    }
+    if (!isRemoteViewer) clear.disabled = Boolean(wait);
+    const tip = wait ? `${wait}\n\n${CLEAR_BUTTON_TIP}` : CLEAR_BUTTON_TIP;
+    if (clear.title !== tip) clear.title = tip;
+}
+
+function paintIdleControlsToggle() {
+    const btn = document.getElementById('idleControlsToggle');
     const live = sessionIsLive();
+    if (btn) {
+        btn.classList.toggle('hidden', live);
+        btn.setAttribute('aria-checked', state.showIdleControls === true ? 'true' : 'false');
+    }
+    const row = document.getElementById('sessionTransport')?.firstElementChild;
+    if (row) {
+        if (live) row.removeAttribute('data-idle-row');
+        else row.dataset.idleRow = controlsWanted() ? 'open' : 'only';
+    }
+    if (playPauseBtn) playPauseBtn.style.gridColumn = '';
+}
+
+function paintSessionControls(resumeWait) {
     const show = controlsWanted();
-    const paused = state.sessionStatus === 'PAUSED';
     const recapOn = state.sessionStatus === 'IDLE' && state.recap;
     stopBtn?.classList.add('hidden');
-    const clear = document.getElementById('clearBtn');
     const edged = document.getElementById('edgedBtn');
     const hideIdle = !show;
-    clear?.classList.toggle('hidden', hideIdle);
     edged?.classList.toggle('hidden', hideIdle);
     cameEarlyBtn?.classList.toggle('hidden', hideIdle);
     orgasmBtn?.classList.toggle('hidden', hideIdle);
     document.getElementById('sessionRecap')?.classList.toggle('hidden', !recapOn);
     if (recapOn) paintRecap();
-    if (clear && live) {
-        clear.className = CLEAR_CLASS;
-        if (paused) {
-            clear.textContent = 'Resume';
-            clear.disabled = Boolean(resumeWait);
-            clear.title = resumeWait || 'Resume. A pause counts only if you resume.';
-        } else {
-            clear.disabled = false;
-            clear.textContent = 'Clear';
-            clear.title = 'Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge. While paused, resumes.';
-        }
-    } else if (clear) {
-        clear.className = CLEAR_CLASS;
-        clear.disabled = false;
-        clear.textContent = 'Clear';
-        clear.title = 'Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge. While paused, resumes.';
-    }
+    paintClearFace(resumeWait);
+    paintIdleControlsToggle();
     paintClimaxButtons();
-    if (playPauseBtn) playPauseBtn.style.gridColumn = show ? '' : '1 / -1';
     if (isRemoteViewer) lockViewerControls();
 }
 
-document.getElementById('showIdleControlsToggle')?.addEventListener('change', (event) => {
-    state.showIdleControls = event.target.checked === true;
+document.getElementById('idleControlsToggle')?.addEventListener('click', () => {
+    state.showIdleControls = state.showIdleControls !== true;
     safeSet(SHOW_IDLE_CONTROLS_KEY, state.showIdleControls ? 'yes' : 'no');
     paintSessionControls();
 });
-const showIdleControlsToggle = document.getElementById('showIdleControlsToggle');
-if (showIdleControlsToggle) showIdleControlsToggle.checked = state.showIdleControls === true;
+const idleControlsToggle = document.getElementById('idleControlsToggle');
+if (idleControlsToggle) idleControlsToggle.setAttribute('aria-checked', state.showIdleControls === true ? 'true' : 'false');
 
 function climaxSplitNow() {
     if (isRemotePage) return state.remoteClimaxSplit === true;
@@ -903,6 +922,125 @@ function sessionIsLive() {
 
 function controlsWanted() {
     return sessionIsLive() || state.showIdleControls === true;
+}
+
+function greenInputs() {
+    const span = Math.max(1, (state.effectiveMaxHr || 100) - (state.effectiveMinHr || 60));
+    const hr = Number.isFinite(state.sensorHr) ? state.sensorHr : state.hrCurrent;
+    const hrScore = Number.isFinite(hr) && Number.isFinite(state.effectiveMinHr)
+        ? (hr - state.effectiveMinHr) / span : 0;
+    const snap = hrvSnapshotCache;
+    const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
+        ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
+    return {
+        status: state.sessionStatus,
+        isEdged: Boolean(state.isEdged) && !(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
+        hrScore,
+        hrvScore
+    };
+}
+
+function currentGreenDecision() {
+    if (isRemotePage && state.remoteClearAction) return { action: state.remoteClearAction, step: 10 };
+    return greenCommand(greenInputs());
+}
+
+function clearIntensityCreep() {
+    state.intensityCreepExtra = 0;
+    state.intensityCreepWait = 0;
+    paintIntensityCreep();
+}
+
+function engineIntensity() {
+    return playingIntensity(currentIntensity(handySession), state.intensityCreepExtra);
+}
+
+function tickIntensityCreep() {
+    if (isRemotePage) return;
+    const cfg = creepSettings(advancedSettings);
+    if (!cfg.intensityCreep) {
+        if (state.intensityCreepExtra || state.intensityCreepWait) {
+            clearIntensityCreep();
+            updateEngine();
+            syncTelemetry();
+        }
+        return;
+    }
+    if (state.sessionStatus !== 'RUNNING' || state.isEdged || state.orgasmMode || state.settleSecondsLeft > 0) return;
+    const limit = creepLimit(currentIntensity(handySession), cfg.intensityCreepCap);
+    if ((state.intensityCreepExtra || 0) > limit) {
+        state.intensityCreepExtra = limit;
+        state.intensityCreepWait = 0;
+        paintIntensityCreep();
+        updateEngine();
+        syncTelemetry();
+        return;
+    }
+    state.intensityCreepWait = (state.intensityCreepWait || 0) + 1;
+    if (state.intensityCreepWait < cfg.intensityCreepSeconds) return;
+    state.intensityCreepWait = 0;
+    const before = state.intensityCreepExtra || 0;
+    const next = nextCreepExtra(before, {
+        base: currentIntensity(handySession),
+        step: cfg.intensityCreepStep,
+        cap: cfg.intensityCreepCap
+    });
+    if (next === before) return;
+    state.intensityCreepExtra = next;
+    paintIntensityCreep();
+    updateEngine();
+    syncTelemetry();
+}
+
+function paintIntensityCreep() {
+    const extra = Math.max(0, Math.round(state.intensityCreepExtra || 0));
+    const badge = document.getElementById('intensityCreepBadge');
+    if (badge) {
+        badge.textContent = extra > 0 ? `Creep +${extra}` : '';
+        badge.classList.toggle('hidden', extra <= 0);
+    }
+}
+
+function paintCreepSettings() {
+    const cfg = creepSettings(advancedSettings);
+    const toggle = document.getElementById('intensityCreepToggle');
+    const fields = document.getElementById('intensityCreepFields');
+    const write = (id, value) => {
+        const el = document.getElementById(id);
+        if (!el || document.activeElement === el) return;
+        el.value = String(value);
+    };
+    if (toggle && document.activeElement !== toggle) toggle.checked = cfg.intensityCreep;
+    if (fields) fields.classList.toggle('hidden', !cfg.intensityCreep);
+    write('intensityCreepSecondsInput', cfg.intensityCreepSeconds);
+    write('intensityCreepStepInput', cfg.intensityCreepStep);
+    write('intensityCreepCapInput', cfg.intensityCreepCap);
+    paintIntensityCreep();
+}
+
+function applyCreepForm() {
+    if (isRemoteViewer) return;
+    const next = creepSettings({
+        intensityCreep: document.getElementById('intensityCreepToggle')?.checked === true,
+        intensityCreepSeconds: document.getElementById('intensityCreepSecondsInput')?.value,
+        intensityCreepStep: document.getElementById('intensityCreepStepInput')?.value,
+        intensityCreepCap: document.getElementById('intensityCreepCapInput')?.value
+    });
+    document.getElementById('intensityCreepFields')?.classList.toggle('hidden', !next.intensityCreep);
+    if (isRemoteMirror || isRemoteController) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: next });
+        return;
+    }
+    Object.assign(advancedSettings, next);
+    if (!next.intensityCreep) clearIntensityCreep();
+    else {
+        const limit = creepLimit(currentIntensity(handySession), next.intensityCreepCap);
+        if ((state.intensityCreepExtra || 0) > limit) state.intensityCreepExtra = limit;
+    }
+    persistSettings();
+    paintCreepSettings();
+    updateEngine();
+    syncTelemetry();
 }
 
 function paintPlayerChannels() {
@@ -1127,6 +1265,7 @@ intensitySlider?.addEventListener('input', (e) => {
         return;
     }
     state.intensityValue = val;
+    clearIntensityCreep();
     setStartingIntensity(handySession, val);
     renderHandySession();
     const pct = Math.round(50 + val);
@@ -1136,6 +1275,11 @@ intensitySlider?.addEventListener('input', (e) => {
     }
     updateEngine();
     syncTelemetry();
+});
+
+document.getElementById('intensityCreepToggle')?.addEventListener('change', applyCreepForm);
+['intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', applyCreepForm);
 });
 
 function paintSpeedWindow() {
@@ -1624,6 +1768,7 @@ function updateEngine() {
     holdBadge?.classList.toggle('hidden', holdPct === 100 || triggerHr === max);
     state.edgeTriggerHr = triggerHr;
 
+    const orgasmPolicy = policyFor(climaxDrive(), state.orgasmPhase === 'climax' ? 'climax' : 'push');
     const result = calculateEngineOutputs({
         hr,
         edgeHr: sensorHr,
@@ -1638,10 +1783,13 @@ function updateEngine() {
         forceEdgeSlow: Boolean(state.manualEdgeSlow) || Boolean(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
         orgasmMode: state.orgasmMode,
         orgasmBoost: state.orgasmMode ? state.orgasmBoost : 0,
-        orgasmSpeed: policyFor(climaxDrive(), state.orgasmPhase === 'climax' ? 'climax' : 'push').speed,
-        orgasmStroke: policyFor(climaxDrive(), state.orgasmPhase === 'climax' ? 'climax' : 'push').stroke,
+        orgasmSpeed: orgasmPolicy.speed,
+        orgasmStroke: orgasmPolicy.stroke,
+        orgasmSpeedPercent: orgasmPolicy.speedPercent,
+        orgasmStrokeMin: orgasmPolicy.strokeMin,
+        orgasmStrokeMax: orgasmPolicy.strokeMax,
         gamma: advancedSettings.gammaCurve,
-        intensityValue: currentIntensity(handySession),
+        intensityValue: engineIntensity(),
         speedSlowest: advancedSettings.speedSlowest,
         speedFastest: advancedSettings.speedFastest,
         edgeStrokeDepth: advancedSettings.edgeStrokeDepth,
@@ -1828,6 +1976,8 @@ function updateEngine() {
     dispatchHardware(sentPrimary, secondary, result.strokeMinPercent, result.strokeMaxPercent);
     paintPlayerHud();
     renderLiveCalibration();
+    paintClearFace();
+    paintIntensityCreep();
 }
 
 // Physical stroke bounds to send to the toys. engine.js has ALREADY mapped
@@ -2183,6 +2333,7 @@ function resetSessionCounters() {
     showEdgeSource('');
     state.pauses = 0;
     state.pausePendingCount = false;
+    clearIntensityCreep();
     state.orgasmPhase = 'off';
     state.orgasmArmedAt = 0;
     state.climaxes = 0;
@@ -2861,6 +3012,7 @@ setInterval(() => {
         // Refresh the engine first so the guards and games below judge THIS
         // second's HR, ceiling and edge flag, not the previous tick's.
         updateEngine();
+        tickIntensityCreep();
         if (state.settleSecondsLeft > 0) {
             state.settleSecondsLeft -= 1;
             if (state.settleSecondsLeft <= 0) finishSettle();
@@ -3219,25 +3371,13 @@ function applyGreen() {
         sendPeerCommand({ type: 'GREEN' });
         return;
     }
-    const span = Math.max(1, (state.effectiveMaxHr || 100) - (state.effectiveMinHr || 60));
-    const hrScore = Number.isFinite(state.sensorHr) && Number.isFinite(state.effectiveMinHr)
-        ? (state.sensorHr - state.effectiveMinHr) / span : 0;
-    const snap = hrvSnapshotCache;
-    const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
-        ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
-    const decision = greenCommand({
-        status: state.sessionStatus,
-        // The post-pause crawl forces the edge flag so the toy eases in.
-        // That is not a sensor edge, and Clear must not subtract one.
-        isEdged: Boolean(state.isEdged) && !(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
-        hrScore,
-        hrvScore
-    });
+    const decision = greenCommand(greenInputs());
     if (decision.action === 'resume') {
         resumePausedSession();
         return;
     }
     if (decision.action === 'intensity') {
+        clearIntensityCreep();
         const next = Math.max(0, Math.min(100, Math.round(currentIntensity(handySession) + decision.step)));
         setSessionIntensity(handySession, next);
         state.intensityValue = next;
@@ -5524,6 +5664,7 @@ function syncParamsUI() {
     const settleInput = document.getElementById('orgasmSettleSecondsInput');
     if (settleInput) settleInput.value = isRemotePage ? '' : String(clampOrgasmSettleSeconds(advancedSettings.orgasmSettleSeconds));
     paintClimaxSettings();
+    paintCreepSettings();
     paintSpeedWindow();
     const holdInput = document.getElementById('edgeHoldPercentInput');
     if (holdInput) holdInput.value = isRemotePage ? '' : clampEdgeHoldPercent(advancedSettings.edgeHoldPercent);
@@ -6001,18 +6142,36 @@ function paintClimaxSettings() {
     };
     set('forceSpeedSelect', drive.forceSpeed);
     set('forceStrokeSelect', drive.forceStroke);
+    set('forceSpeedPercentInput', drive.forceSpeedPercent);
+    set('forceStrokeMinInput', drive.forceStrokeMin);
+    set('forceStrokeMaxInput', drive.forceStrokeMax);
     set('climaxSpeedSelect', drive.climaxSpeed);
     set('climaxStrokeSelect', drive.climaxStroke);
+    set('climaxSpeedPercentInput', drive.climaxSpeedPercent);
+    set('climaxStrokeMinInput', drive.climaxStrokeMin);
+    set('climaxStrokeMaxInput', drive.climaxStrokeMax);
     set('climaxExitSelect', drive.climaxExit);
     const custom = document.getElementById('climaxCustomToggle');
     const mirror = document.getElementById('cameEarlyMirrorToggle');
+    const forceAdvanced = document.getElementById('forceAdvancedToggle');
+    const climaxAdvanced = document.getElementById('climaxAdvancedToggle');
     if (custom) custom.checked = drive.climaxCustom;
     if (mirror) mirror.checked = drive.cameEarlyMirrors;
+    if (forceAdvanced) forceAdvanced.checked = drive.forceAdvanced;
+    if (climaxAdvanced) climaxAdvanced.checked = drive.climaxAdvanced;
     document.getElementById('climaxCustomFields')?.classList.toggle('hidden', !drive.climaxCustom);
+    document.getElementById('forceAdvancedFields')?.classList.toggle('hidden', !drive.forceAdvanced);
+    document.getElementById('climaxAdvancedFields')?.classList.toggle('hidden', !drive.climaxAdvanced);
 }
 
 document.getElementById('climaxCustomToggle')?.addEventListener('change', () => {
     document.getElementById('climaxCustomFields')?.classList.toggle('hidden', document.getElementById('climaxCustomToggle')?.checked !== true);
+});
+document.getElementById('forceAdvancedToggle')?.addEventListener('change', () => {
+    document.getElementById('forceAdvancedFields')?.classList.toggle('hidden', document.getElementById('forceAdvancedToggle')?.checked !== true);
+});
+document.getElementById('climaxAdvancedToggle')?.addEventListener('change', () => {
+    document.getElementById('climaxAdvancedFields')?.classList.toggle('hidden', document.getElementById('climaxAdvancedToggle')?.checked !== true);
 });
 
 document.getElementById('recapSaveBtn')?.addEventListener('click', () => {
@@ -6049,9 +6208,17 @@ function collectRemoteSetup() {
         orgasmSettleSeconds: document.getElementById('orgasmSettleSecondsInput')?.value,
         forceSpeed: document.getElementById('forceSpeedSelect')?.value,
         forceStroke: document.getElementById('forceStrokeSelect')?.value,
+        forceAdvanced: document.getElementById('forceAdvancedToggle')?.checked === true,
+        forceSpeedPercent: document.getElementById('forceSpeedPercentInput')?.value,
+        forceStrokeMin: document.getElementById('forceStrokeMinInput')?.value,
+        forceStrokeMax: document.getElementById('forceStrokeMaxInput')?.value,
         climaxCustom: document.getElementById('climaxCustomToggle')?.checked === true,
         climaxSpeed: document.getElementById('climaxSpeedSelect')?.value,
         climaxStroke: document.getElementById('climaxStrokeSelect')?.value,
+        climaxAdvanced: document.getElementById('climaxAdvancedToggle')?.checked === true,
+        climaxSpeedPercent: document.getElementById('climaxSpeedPercentInput')?.value,
+        climaxStrokeMin: document.getElementById('climaxStrokeMinInput')?.value,
+        climaxStrokeMax: document.getElementById('climaxStrokeMaxInput')?.value,
         climaxExit: document.getElementById('climaxExitSelect')?.value,
         cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true,
         edgeHoldPercent: document.getElementById('edgeHoldPercentInput')?.value,
@@ -6107,9 +6274,17 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     Object.assign(advancedSettings, sanitizeClimaxDrive({
         forceSpeed: document.getElementById('forceSpeedSelect')?.value,
         forceStroke: document.getElementById('forceStrokeSelect')?.value,
+        forceAdvanced: document.getElementById('forceAdvancedToggle')?.checked === true,
+        forceSpeedPercent: document.getElementById('forceSpeedPercentInput')?.value,
+        forceStrokeMin: document.getElementById('forceStrokeMinInput')?.value,
+        forceStrokeMax: document.getElementById('forceStrokeMaxInput')?.value,
         climaxCustom: document.getElementById('climaxCustomToggle')?.checked === true,
         climaxSpeed: document.getElementById('climaxSpeedSelect')?.value,
         climaxStroke: document.getElementById('climaxStrokeSelect')?.value,
+        climaxAdvanced: document.getElementById('climaxAdvancedToggle')?.checked === true,
+        climaxSpeedPercent: document.getElementById('climaxSpeedPercentInput')?.value,
+        climaxStrokeMin: document.getElementById('climaxStrokeMinInput')?.value,
+        climaxStrokeMax: document.getElementById('climaxStrokeMaxInput')?.value,
         climaxExit: document.getElementById('climaxExitSelect')?.value,
         cameEarlyMirrors: document.getElementById('cameEarlyMirrorToggle')?.checked === true
     }));
@@ -6694,6 +6869,7 @@ function adoptHandySpeed(device, sent) {
         fastest: advancedSettings.speedFastest
     });
     if (!mapped) return;
+    clearIntensityCreep();
     setSessionIntensity(handySession, mapped.intensity);
     logHandyEvent({ kind: 'intensity-adopted', source: 'hamp', device, sent });
     renderHandySession();
@@ -6705,6 +6881,7 @@ function adoptHandyRate(rate) {
     if (!handyButtonsWatched()) return;
     const mapped = intensityForPlaybackRate({ rate, current: currentIntensity(handySession) });
     if (!mapped) return;
+    clearIntensityCreep();
     setSessionIntensity(handySession, mapped.intensity);
     logHandyEvent({ kind: 'intensity-adopted', source: 'beat-sync', device: rate });
     renderHandySession();
@@ -7670,6 +7847,7 @@ function setupPartnerHost() {
                 handyAutoAttempt = 0;
                 connectSavedHandy({ automatic: true }).catch(() => {});
             } else if (cmd.type === 'SET_INTENSITY') {
+                clearIntensityCreep();
                 setSessionIntensity(handySession, cmd.value);
                 state.intensityValue = cmd.value;
                 if (intensitySlider) intensitySlider.value = String(cmd.value);
@@ -7691,7 +7869,8 @@ const VIEWER_LOCKED_IDS = [
     'partnerShareBtn', 'historyBtn', 'cardBle', 'cardHandy', 'cardIntiface', 'cardVacuglide', 'cardTCode',
     // Nested in the Edge Training card: a disabled ancestor does not stop a
     // browser from focusing and editing them, so they are disabled themselves.
-    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn'
+    'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn',
+    'intensityCreepToggle', 'intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput'
 ];
 function lockElement(el) {
     if (!el) return;
@@ -7741,8 +7920,11 @@ function lockMirrorControls() {
 // stops the toy for a fault, and everything that is not one of those options,
 // stays locked. The tab buttons stay so the rest is still visible.
 const PARTNER_SETUP_IDS = new Set([
-    'forceSpeedSelect', 'forceStrokeSelect', 'climaxCustomToggle', 'climaxSpeedSelect',
-    'climaxStrokeSelect', 'climaxExitSelect', 'cameEarlyMirrorToggle', 'orgasmSettleSecondsInput',
+    'forceSpeedSelect', 'forceStrokeSelect', 'forceAdvancedToggle', 'forceSpeedPercentInput',
+    'forceStrokeMinInput', 'forceStrokeMaxInput',
+    'climaxCustomToggle', 'climaxSpeedSelect', 'climaxStrokeSelect', 'climaxAdvancedToggle',
+    'climaxSpeedPercentInput', 'climaxStrokeMinInput', 'climaxStrokeMaxInput',
+    'climaxExitSelect', 'cameEarlyMirrorToggle', 'orgasmSettleSecondsInput',
     'applyParamsBtn', 'paramsTabGuardsBtn', 'paramsTabAudioBtn', 'paramsTabBackupBtn', 'paramsTabKeysBtn'
 ]);
 function lockPartnerSetup() {
@@ -7857,6 +8039,9 @@ function applyRemoteTelemetry(data) {
         state.orgasmPhase = data.orgasmPhase;
     }
     if (data.climaxSplit === true || data.climaxSplit === false) state.remoteClimaxSplit = data.climaxSplit;
+    if (data.clearAction) state.remoteClearAction = data.clearAction;
+    if (data.creep !== undefined) state.intensityCreepExtra = data.creep;
+    paintIntensityCreep();
     if (data.orgasmPhase !== undefined || data.climaxSplit !== undefined || data.orgasmMode !== undefined) paintClimaxButtons();
     paintRemoteSetup(data.setup);
     if (data.ready !== undefined) state.remoteHostReady = data.ready;
@@ -7926,6 +8111,11 @@ function applyRemoteSettings(patch) {
     if (!patch || isRemotePage) return;
     const micBefore = advancedSettings.micEnabled === true;
     Object.assign(advancedSettings, patch);
+    if (advancedSettings.intensityCreep !== true) clearIntensityCreep();
+    else {
+        const limit = creepLimit(currentIntensity(handySession), creepSettings(advancedSettings).intensityCreepCap);
+        if ((state.intensityCreepExtra || 0) > limit) state.intensityCreepExtra = limit;
+    }
     syncGuardSettings();
     syncWatchdogSettings();
     if (patch.durationMode) state.durationMode = advancedSettings.durationMode;
@@ -8023,6 +8213,7 @@ function paintRemoteSetup(setup) {
     const ceiling = document.getElementById('ceilingBehaviourSelect');
     if (ceiling && setup.ceilingBehaviour) ceiling.value = setup.ceilingBehaviour === 'stop' ? 'stop' : 'crawl';
     paintClimaxSettings();
+    paintCreepSettings();
     paintWarmup();
     paintSpeedWindow();
     loadHrvSettingsUi();
@@ -8069,6 +8260,8 @@ function syncTelemetry() {
         orgasmMode: state.orgasmMode,
         orgasmPhase: state.orgasmPhase || 'off',
         climaxSplit: climaxDriveDiffers(climaxDrive()),
+        clearAction: currentGreenDecision().action,
+        creep: Math.max(0, Math.round(state.intensityCreepExtra || 0)),
         setup: hostSetupSnapshot(),
         ready: readiness.hrReady && readiness.toyReady,
         intensity: currentIntensity(handySession),
@@ -8758,6 +8951,7 @@ function saveHandySessionValues() {
     const vals = savedStartingValues(handySession);
     const strokeSaved = Boolean(vals.stroke);
     state.intensityValue = vals.intensity;
+    clearIntensityCreep();
     if (intensitySlider) intensitySlider.value = String(vals.intensity);
     const pct = Math.round(50 + vals.intensity);
     if (intensityValDisplay) {

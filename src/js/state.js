@@ -37,8 +37,13 @@ export const state = {
     orgasmArmedAt: 0,
     // The host's session setup has been seen, so Apply does not send blanks.
     remoteSetupSeen: false,
-    // Host tells a remote page whether Climax would change the motors.
-    remoteClimaxSplit: false,
+    // Extra on top of the intensity the wearer set. Never saved. A pause, an
+    // edge, or a manual move clears it. intensityCreepWait counts seconds
+    // toward the next step.
+    intensityCreepExtra: 0,
+    intensityCreepWait: 0,
+    // The action the host says Clear will take, so a remote label matches.
+    remoteClearAction: '',
     // Force Orgasm raises the WORKING ceiling by 1 BPM/s (capped) instead of
     // rewriting the typed Climax HR input; cleared by stop/reset.
     orgasmBoost: 0,
@@ -197,11 +202,23 @@ export const advancedSettings = {
     // Force is the push over the edge. Climax can reuse it, or replace it.
     forceSpeed: 'wave',
     forceStroke: 'short-base',
+    forceAdvanced: false,
+    forceSpeedPercent: 90,
+    forceStrokeMin: 0,
+    forceStrokeMax: 45,
     climaxCustom: false,
     climaxSpeed: 'full',
     climaxStroke: 'full',
+    climaxAdvanced: false,
+    climaxSpeedPercent: 100,
+    climaxStrokeMin: 0,
+    climaxStrokeMax: 100,
     climaxExit: 'ease',
     cameEarlyMirrors: false,
+    intensityCreep: false,
+    intensityCreepSeconds: 45,
+    intensityCreepStep: 2,
+    intensityCreepCap: 15,
     edgeStrokeDepth: 100,
     cadenceBreathing: true,
     milkingWave: true,

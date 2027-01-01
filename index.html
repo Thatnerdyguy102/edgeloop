@@ -459,6 +459,75 @@
         grid-template-columns: repeat(5, minmax(0, 1fr));
       }
     }
+    #sessionControlBar #sessionTransport > div[data-idle-row="only"],
+    #hudSessionSlot #sessionTransport > div[data-idle-row="only"] {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    @media (min-width: 640px) {
+      #sessionControlBar #sessionTransport > div[data-idle-row="open"],
+      #hudSessionSlot #sessionTransport > div[data-idle-row="open"] {
+        grid-template-columns: minmax(0, 1.4fr) auto repeat(4, minmax(0, 1fr));
+      }
+    }
+    #idleControlsToggle:not(.hidden) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.4rem;
+      padding: 0.35rem 0.1rem 0.35rem 0.35rem;
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.15;
+      text-align: right;
+      cursor: pointer;
+      min-width: 0;
+    }
+    #idleControlsToggle .idle-switch {
+      position: relative;
+      width: 2rem;
+      height: 1rem;
+      border-radius: 9999px;
+      background: #334155;
+      flex: none;
+    }
+    #idleControlsToggle .idle-switch span {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 9999px;
+      background: #fff;
+      transition: transform 0.15s ease;
+    }
+    #idleControlsToggle[aria-checked="true"] {
+      color: #a7f3d0;
+    }
+    #idleControlsToggle[aria-checked="true"] .idle-switch {
+      background: #059669;
+    }
+    #idleControlsToggle[aria-checked="true"] .idle-switch span {
+      transform: translateX(1rem);
+    }
+    body.vr-ui #idleControlsToggle:not(.hidden) {
+      font-size: 0.95rem;
+      gap: 0.6rem;
+    }
+    body.vr-ui #idleControlsToggle .idle-switch {
+      width: 2.75rem;
+      height: 1.45rem;
+    }
+    body.vr-ui #idleControlsToggle .idle-switch span {
+      width: 1.1rem;
+      height: 1.1rem;
+      top: 0.175rem;
+    }
+    body.vr-ui #idleControlsToggle[aria-checked="true"] .idle-switch span {
+      transform: translateX(1.25rem);
+    }
     #sessionControlBar #sessionPlayPauseBtn,
     #hudSessionSlot #sessionPlayPauseBtn {
       max-width: none !important;
@@ -1153,22 +1222,26 @@
     <div id="sessionControlHome">
       <div id="sessionControlBar">
         <div id="sessionTransport">
-          <div>
+          <div data-idle-row="only">
             <button id="sessionPlayPauseBtn" disabled class="bg-slate-800 text-slate-500 font-bold py-3 px-3 rounded-xl text-xs sm:text-sm transition tracking-wide flex justify-center items-center gap-1.5 border border-slate-700/50 cursor-not-allowed">
               <svg id="playPauseIcon" class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
               <span id="playPauseText">WAITING FOR HR SENSOR & TOY</span>
+            </button>
+            <button id="idleControlsToggle" type="button" role="switch" aria-checked="false" title="Show Clear, Edged, Came Early, and Force even when a session is not running, including when no toy is connected.">
+              <span>Show controls</span>
+              <span class="idle-switch" aria-hidden="true"><span></span></span>
             </button>
             <button id="sessionStopBtn" class="hidden bg-rose-950/60 hover:bg-rose-900 border border-rose-800/80 text-rose-300 font-bold py-3 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1 cursor-pointer">
               <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
               <span>STOP</span>
             </button>
-            <button id="clearBtn" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="Not near an edge. Raises intensity by 10 when the sensors agree. During a sensor edge, counts a false edge and resumes. While paused, resumes.">Clear</button>
-            <button id="edgedBtn" type="button" class="bg-yellow-400 hover:bg-yellow-300 border border-yellow-200 text-slate-950 font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="You are near the edge. Counts an edge and slows down. Does not pause.">Edged</button>
-            <button id="cameEarlyBtn" class="bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer" title="Log accidental release so local learning engine tightens limits next time.">
+            <button id="clearBtn" type="button" class="hidden bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer">Clear</button>
+            <button id="edgedBtn" type="button" class="hidden bg-yellow-400 hover:bg-yellow-300 border border-yellow-200 text-slate-950 font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="You are near the edge. Counts an edge and slows down. Does not pause.">Edged</button>
+            <button id="cameEarlyBtn" class="hidden bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer" title="Log accidental release so local learning engine tightens limits next time.">
               <span id="cameEarlyKicker" class="text-[8px] text-amber-400 font-semibold uppercase">Accidental</span>
               <span id="cameEarlyLabel" class="font-bold text-[10px] mt-0.5">Came Early</span>
             </button>
-            <button id="orgasmBtn" class="bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-amber-950/30">
+            <button id="orgasmBtn" class="hidden bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-amber-950/30">
               <span class="text-[8px] uppercase tracking-wider text-amber-200">Overdrive</span>
               <span id="orgasmBtnText" class="font-bold text-[10px] mt-0.5">Force Orgasm</span>
             </button>
@@ -1183,10 +1256,6 @@
             <button id="pipBtn" type="button" class="hidden bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold py-3 px-3 rounded-xl text-xs transition cursor-pointer" title="Float a small cockpit over a fullscreen video. Start, Pause, End, Came Early, and Force Orgasm stay tappable.">Pop out</button>
           </div>
         </div>
-        <label for="showIdleControlsToggle" class="mt-1.5 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 cursor-pointer">
-          <span>Show controls anyway</span>
-          <input id="showIdleControlsToggle" type="checkbox" class="accent-emerald-500" title="Show Clear, Edged, Came Early, and Force even when a session is not running, including when no toy is connected.">
-        </label>
       </div>
     </div>
     </section>
@@ -1386,6 +1455,27 @@
               <span id="intensityValDisplay" class="font-mono font-bold text-amber-400">100% (Default Balanced)</span>
             </div>
             <input id="intensitySlider" type="range" min="0" max="100" value="50" title="Real-time stimulation multiplier. Left is a lighter tease, right is more power. Heart-rate thresholds stay the same." class="w-full h-2 rounded-lg cursor-pointer appearance-none bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500 accent-white">
+            <div class="flex items-center justify-between gap-2 text-[10px] text-slate-300">
+              <span class="font-semibold text-slate-400">Intensity creep</span>
+              <span id="intensityCreepBadge" class="hidden font-mono font-bold text-amber-300"></span>
+              <label class="relative inline-flex items-center cursor-pointer" title="Off unless you turn it on. Adds a little intensity on its own, on top of the number you set.">
+                <input id="intensityCreepToggle" type="checkbox" class="sr-only peer" aria-label="Intensity creep">
+                <span class="relative block w-8 h-4 bg-slate-700 rounded-full peer-checked:bg-amber-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
+              </label>
+            </div>
+            <div id="intensityCreepFields" class="hidden flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400">
+              <label class="flex items-center gap-1" for="intensityCreepSecondsInput">Every
+                <input id="intensityCreepSecondsInput" type="number" min="15" max="180" value="45" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
+                sec
+              </label>
+              <label class="flex items-center gap-1" for="intensityCreepStepInput">+
+                <input id="intensityCreepStepInput" type="number" min="1" max="10" value="2" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
+              </label>
+              <label class="flex items-center gap-1" for="intensityCreepCapInput">cap +
+                <input id="intensityCreepCapInput" type="number" min="1" max="40" value="15" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
+              </label>
+            </div>
+            <p class="text-[9px] text-slate-500 leading-snug">Off unless you turn it on. While a session is running and clear of an edge, the step is added on top of the intensity you set, up to the cap, and never past 100. The slider stays where you put it. A pause or an edge removes the extra first. Moving the slider, Clear's raise, or the Handy left and right clears it.</p>
             <div class="flex justify-between text-[9px] text-slate-500 font-semibold px-0.5">
               <span>50% Gentle</span>
               <span>100% Balanced</span>
@@ -1480,7 +1570,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.18</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.19</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1903,6 +1993,28 @@
               </select>
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">Force is the push over the edge. The rising wave and the short base stroke are the usual push.</p>
+            <label class="flex items-center justify-between gap-2 text-[10px] text-slate-300">
+              <span>Advanced force</span>
+              <span class="relative inline-flex items-center cursor-pointer">
+                <input id="forceAdvancedToggle" type="checkbox" class="sr-only peer" aria-label="Advanced force">
+                <span class="relative block w-8 h-4 bg-slate-700 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
+              </span>
+            </label>
+            <div id="forceAdvancedFields" class="hidden space-y-1.5">
+              <div class="flex justify-between items-center gap-2">
+                <label for="forceSpeedPercentInput" class="text-[9px] text-slate-400 font-semibold">Force speed %</label>
+                <input id="forceSpeedPercentInput" type="number" min="0" max="100" value="90" class="w-14 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+              </div>
+              <div class="flex justify-between items-center gap-2">
+                <span class="text-[9px] text-slate-400 font-semibold">Force stroke window</span>
+                <span class="flex items-center gap-1 font-mono">
+                  <input id="forceStrokeMinInput" type="number" min="0" max="100" value="0" aria-label="Force stroke from" class="w-12 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+                  <span class="text-slate-500 text-[10px]">to</span>
+                  <input id="forceStrokeMaxInput" type="number" min="0" max="100" value="45" aria-label="Force stroke to" class="w-12 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+                </span>
+              </div>
+              <p class="text-[9px] text-slate-500 leading-snug">On, these replace the two lists. Speed is a percent, still scaled by the intensity slider. The stroke window stays inside your travel limits and at least 10 apart. A loaded script still uses its own positions.</p>
+            </div>
             <label class="flex items-center justify-between gap-2 pt-1 border-t border-slate-900 text-[10px] text-slate-300">
               <span>Different climax behavior</span>
               <input id="climaxCustomToggle" type="checkbox" class="accent-purple-500">
@@ -1923,6 +2035,27 @@
                   <option value="short-base">Short, at the base</option>
                 </select>
               </div>
+              <label class="flex items-center justify-between gap-2 text-[10px] text-slate-300">
+                <span>Advanced climax</span>
+                <span class="relative inline-flex items-center cursor-pointer">
+                  <input id="climaxAdvancedToggle" type="checkbox" class="sr-only peer" aria-label="Advanced climax">
+                  <span class="relative block w-8 h-4 bg-slate-700 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
+                </span>
+              </label>
+              <div id="climaxAdvancedFields" class="hidden space-y-1.5">
+                <div class="flex justify-between items-center gap-2">
+                  <label for="climaxSpeedPercentInput" class="text-[9px] text-slate-400 font-semibold">Climax speed %</label>
+                  <input id="climaxSpeedPercentInput" type="number" min="0" max="100" value="100" class="w-14 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+                </div>
+                <div class="flex justify-between items-center gap-2">
+                  <span class="text-[9px] text-slate-400 font-semibold">Climax stroke window</span>
+                  <span class="flex items-center gap-1 font-mono">
+                    <input id="climaxStrokeMinInput" type="number" min="0" max="100" value="0" aria-label="Climax stroke from" class="w-12 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+                    <span class="text-slate-500 text-[10px]">to</span>
+                    <input id="climaxStrokeMaxInput" type="number" min="0" max="100" value="100" aria-label="Climax stroke to" class="w-12 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-300 font-bold outline-none">
+                  </span>
+                </div>
+              </div>
             </div>
             <div class="flex justify-between items-center gap-2">
               <label for="climaxExitSelect" class="text-[9px] text-slate-400 font-semibold">After the climax</label>
@@ -1935,7 +2068,7 @@
               <span>Came Early uses the climax behavior</span>
               <input id="cameEarlyMirrorToggle" type="checkbox" class="accent-purple-500">
             </label>
-            <p class="text-[9px] text-slate-400 leading-snug">Off keeps Came Early as an ending that lowers the working ceiling. On skips the push and uses the climax behavior. It adds to Came Early, not to Climaxes. Survival and Calibration keep Finished me.</p>
+            <p class="text-[9px] text-slate-400 leading-snug">Off keeps Came Early as an ending that lowers the working ceiling. On skips the push and uses whatever the climax is set to, including a custom speed and stroke. If Different climax behavior is off, that is the Force setup. It adds to Came Early, not to Climaxes. Survival and Calibration keep Finished me.</p>
             <p class="text-[9px] text-slate-400 leading-snug">
               What the strokers do once your pulse crosses the pullback percent of Climax HR below. <strong>Full Stop</strong> parks the primary at 0%; <strong>Crawl</strong> keeps the crawl speed you set so the edge stays alive. This applies in every mode that teases you down, including every Edge Training and Oracle state you reach while on the mark (the training hold and its recover alike). It does not govern <strong>Survival Mode</strong> or <strong>Calibration</strong>, where the speed keeps climbing and each edge raises the mark itself, so the toys never park and the run does not end when you cross your old max, <strong>Finisher</strong>, which pushes while you are under the heart rate you set and holds there instead of sitting at full speed, or <strong>Ruin &amp; Leak</strong>, which keeps stroking through the edge and then, after about 12 seconds on the mark, cuts the primary dead for 18 seconds whichever you picked. Force Orgasm overrides both.
             </p>

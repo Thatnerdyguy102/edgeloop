@@ -33,8 +33,10 @@ const COUNT_MAX = 100000;
 // A partner may change the climax options. They may not change a stop that
 // exists so a lost sensor or a held edge cuts the toy.
 export const PARTNER_SETTING_KEYS = Object.freeze([
-    'forceSpeed', 'forceStroke', 'climaxCustom', 'climaxSpeed', 'climaxStroke',
-    'climaxExit', 'cameEarlyMirrors', 'orgasmSettleSeconds'
+    'forceSpeed', 'forceStroke', 'forceAdvanced', 'forceSpeedPercent', 'forceStrokeMin', 'forceStrokeMax',
+    'climaxCustom', 'climaxSpeed', 'climaxStroke', 'climaxAdvanced', 'climaxSpeedPercent', 'climaxStrokeMin', 'climaxStrokeMax',
+    'climaxExit', 'cameEarlyMirrors', 'orgasmSettleSeconds',
+    'intensityCreep', 'intensityCreepSeconds', 'intensityCreepStep', 'intensityCreepCap'
 ]);
 
 // Internal or host-owned. A remote page never writes these. Calibration's
@@ -163,6 +165,8 @@ export function sanitizeTelemetry(raw) {
     out.climaxSplit = typeof raw.climaxSplit === 'boolean' ? raw.climaxSplit : undefined;
     out.climaxes = clampNumber(raw.climaxes, 0, COUNT_MAX, true);
     out.cameEarlyCount = clampNumber(raw.cameEarlyCount, 0, COUNT_MAX, true);
+    out.clearAction = oneOf(raw.clearAction, ['resume', 'false-edge', 'intensity', 'hold', 'ignore']);
+    out.creep = clampNumber(raw.creep, 0, 100, true);
     out.setup = sanitizeSettingsPatch(raw.setup, MIRROR_SETTING_KEYS) || undefined;
     out.ready = typeof raw.ready === 'boolean' ? raw.ready : undefined;
     out.intensity = clampNumber(raw.intensity, 0, 100, true);

@@ -22,3 +22,25 @@ export function greenCommand({ status, isEdged = false, hrScore = 0, hrvScore = 
     if (hr >= NEAR_SCORE || hrv >= NEAR_SCORE) return { action: 'hold' };
     return { action: 'intensity', step: 10 };
 }
+
+const CLEAR_LABELS = {
+    resume: 'Resume',
+    'false-edge': 'False edge',
+    intensity: 'Raise +10',
+    hold: 'No raise',
+    ignore: 'No session'
+};
+
+// The face of the button is the one action a tap will take right now.
+export function clearButtonLabel(action) {
+    return CLEAR_LABELS[action] || CLEAR_LABELS.ignore;
+}
+
+// Every use, for the tooltip. The label is the live one; this is the whole list.
+export const CLEAR_BUTTON_TIP = [
+    'The words on the button are what a tap does right now.',
+    'Clear of the edge: raises intensity by 10. Heart rate and HRV both have to sit well below the line.',
+    'Near the line, with no edge counted yet: does nothing.',
+    'An edge is already counted: marks a false edge and clears it. Intensity does not go up. Two false edges in a row loosen this session\'s thresholds.',
+    'Paused: resumes. A pause counts only if you resume.'
+].join('\n');

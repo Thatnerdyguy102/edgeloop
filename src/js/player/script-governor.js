@@ -405,6 +405,7 @@ export function scriptAllowance(inputs = {}) {
         stallGuardEngaged = false,
         orgasmMode = false,
         orgasmBoost = 0,
+        orgasmSpeedPercent = null,
         orgasmFrom = null,
         rampdownSecondsLeft = 0,
         landingFrom = null,
@@ -475,7 +476,10 @@ export function scriptAllowance(inputs = {}) {
         const frame = orgasmFrame(seconds, orgasmBoost);
         const sent = orgasmFrom && typeof orgasmFrom === 'object' ? orgasmFrom.primary : undefined;
         const from = Number.isFinite(sent) ? Math.max(0, Math.min(100, roundSpeed(sent))) : allowance;
-        const top = roundSpeed(frame.primary * intensityScale);
+        const aim = Number.isFinite(orgasmSpeedPercent)
+            ? Math.max(0, Math.min(100, orgasmSpeedPercent))
+            : frame.primary;
+        const top = roundSpeed(aim * intensityScale);
         allowance = Math.min(100, roundSpeed(from + (top - from) * frame.ease));
         phase = 'orgasm';
     }

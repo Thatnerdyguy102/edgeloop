@@ -250,10 +250,15 @@ export function calculateEngineOutputs({
     // per second from this; the motors ramp on the same clock.
     orgasmBoost = 0,
     // 'wave' is the rising Force wave. 'full' aims at 100 before the intensity scale.
+    // A finite orgasmSpeedPercent replaces both: that percent is the target.
     orgasmSpeed = 'wave',
+    orgasmSpeedPercent = null,
     // 'short-base' keeps today's shortened stroke at the base. 'short-head' shortens
-    // at the head. 'full' uses the whole travel window.
+    // at the head. 'full' uses the whole travel window. A finite pair replaces that
+    // with the wearer's own window, still inside the travel limits.
     orgasmStroke = 'short-base',
+    orgasmStrokeMin = null,
+    orgasmStrokeMax = null,
     gamma = 2.0,
     intensityValue = 50,
     speedSlowest = 0,
@@ -413,6 +418,7 @@ export function calculateEngineOutputs({
             stallGuardEngaged: Boolean(stallGuardEngaged) && sessionStatus === 'RUNNING',
             orgasmMode: Boolean(orgasmMode) && sessionStatus === 'RUNNING',
             orgasmBoost,
+            orgasmSpeedPercent,
             orgasmFrom: {
                 primary: orgasmFromPrimary,
                 secondary: orgasmFromSecondary
@@ -593,16 +599,28 @@ export function calculateEngineOutputs({
         const ease = frame.ease;
         const fromP = Number.isFinite(orgasmFromPrimary) ? orgasmFromPrimary : primaryPercent;
         const fromS = Number.isFinite(orgasmFromSecondary) ? orgasmFromSecondary : secondaryPercent;
-        const speedFull = orgasmSpeed === 'full';
-        const targetP = inWindow(Math.min(100, Math.round((speedFull ? 100 : frame.primary) * intensityScale)));
-        const targetS = inWindow(Math.min(100, Math.round((speedFull ? 100 : frame.secondary) * intensityScale)));
+        const customSpeed = Number.isFinite(orgasmSpeedPercent);
+        const aimP = customSpeed ? clamp(orgasmSpeedPercent, 0, 100) : (orgasmSpeed === 'full' ? 100 : frame.primary);
+        const aimS = customSpeed ? clamp(orgasmSpeedPercent, 0, 100) : (orgasmSpeed === 'full' ? 100 : frame.secondary);
+        const targetP = inWindow(Math.min(100, Math.round(aimP * intensityScale)));
+        const targetS = inWindow(Math.min(100, Math.round(aimS * intensityScale)));
         primaryPercent = Math.round(fromP * (1 - ease) + targetP * ease);
         secondaryPercent = Math.round(fromS * (1 - ease) + targetS * ease);
-        const align = orgasmStroke === 'short-head' ? 'high' : 'low';
-        const depth = orgasmStroke === 'full' ? 1 : frame.depth;
-        const full = placeStroke(0, 100, depth, align);
-        const goalMin = clamp(Math.round(env.min + (full.min / 100) * envSpan), env.min, env.max);
-        const goalMax = clamp(Math.round(env.min + (full.max / 100) * envSpan), env.min, env.max);
+        const customStroke = Number.isFinite(orgasmStrokeMin) && Number.isFinite(orgasmStrokeMax);
+        let goalMin;
+        let goalMax;
+        if (customStroke) {
+            const lo = clamp(Math.min(orgasmStrokeMin, orgasmStrokeMax), 0, 100);
+            const hi = clamp(Math.max(orgasmStrokeMin, orgasmStrokeMax), 0, 100);
+            goalMin = clamp(Math.round(env.min + (lo / 100) * envSpan), env.min, env.max);
+            goalMax = clamp(Math.round(env.min + (hi / 100) * envSpan), env.min, env.max);
+        } else {
+            const align = orgasmStroke === 'short-head' ? 'high' : 'low';
+            const depth = orgasmStroke === 'full' ? 1 : frame.depth;
+            const full = placeStroke(0, 100, depth, align);
+            goalMin = clamp(Math.round(env.min + (full.min / 100) * envSpan), env.min, env.max);
+            goalMax = clamp(Math.round(env.min + (full.max / 100) * envSpan), env.min, env.max);
+        }
         const fromMin = Number.isFinite(orgasmFromStrokeMin) ? orgasmFromStrokeMin : physicalMin;
         const fromMax = Number.isFinite(orgasmFromStrokeMax) ? orgasmFromStrokeMax : physicalMax;
         physicalMin = clamp(Math.round(fromMin * (1 - ease) + goalMin * ease), env.min, env.max);

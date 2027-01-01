@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { greenCommand } from './session-commands.js';
+import { greenCommand, clearButtonLabel } from './session-commands.js';
 
 describe('green / clear command', () => {
     it('raises intensity only when the session is clear of the line', () => {
@@ -18,5 +18,14 @@ describe('green / clear command', () => {
     it('resumes a pause, and ignores an idle page', () => {
         assert.equal(greenCommand({ status: 'PAUSED', isEdged: true }).action, 'resume');
         assert.equal(greenCommand({ status: 'IDLE' }).action, 'ignore');
+    });
+
+    it('names the action a tap will take', () => {
+        assert.equal(clearButtonLabel('intensity'), 'Raise +10');
+        assert.equal(clearButtonLabel('hold'), 'No raise');
+        assert.equal(clearButtonLabel('false-edge'), 'False edge');
+        assert.equal(clearButtonLabel('resume'), 'Resume');
+        assert.equal(clearButtonLabel('ignore'), 'No session');
+        assert.equal(clearButtonLabel('nope'), 'No session');
     });
 });

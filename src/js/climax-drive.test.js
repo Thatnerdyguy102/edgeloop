@@ -28,7 +28,9 @@ describe('climax drive', () => {
     it('uses the force setup for the climax until a custom one differs', () => {
         const shared = sanitizeClimaxDrive({ forceSpeed: 'full', forceStroke: 'full' });
         assert.equal(climaxDriveDiffers(shared), false);
-        assert.deepEqual(policyFor(shared, 'climax'), { speed: 'full', stroke: 'full' });
+        assert.deepEqual(policyFor(shared, 'climax'), {
+            speed: 'full', stroke: 'full', speedPercent: null, strokeMin: null, strokeMax: null
+        });
         const split = sanitizeClimaxDrive({
             forceSpeed: 'wave',
             forceStroke: 'short-base',
@@ -37,8 +39,12 @@ describe('climax drive', () => {
             climaxStroke: 'short-head'
         });
         assert.equal(climaxDriveDiffers(split), true);
-        assert.deepEqual(policyFor(split, 'push'), { speed: 'wave', stroke: 'short-base' });
-        assert.deepEqual(policyFor(split, 'climax'), { speed: 'full', stroke: 'short-head' });
+        assert.deepEqual(policyFor(split, 'push'), {
+            speed: 'wave', stroke: 'short-base', speedPercent: null, strokeMin: null, strokeMax: null
+        });
+        assert.deepEqual(policyFor(split, 'climax'), {
+            speed: 'full', stroke: 'short-head', speedPercent: null, strokeMin: null, strokeMax: null
+        });
     });
 
     it('a moment on Force is a cancel, and a held shared setup counts', () => {
@@ -56,5 +62,42 @@ describe('climax drive', () => {
             climaxSpeed: 'full'
         });
         assert.deepEqual(pushRelease(split, 60000), { count: false, exit: 'drop' });
+    });
+
+    it('advanced numbers replace the lists, and a shared climax copies them', () => {
+        const force = sanitizeClimaxDrive({
+            forceAdvanced: true,
+            forceSpeedPercent: 80,
+            forceStrokeMin: 10,
+            forceStrokeMax: 40
+        });
+        assert.deepEqual(policyFor(force, 'push'), {
+            speed: 'custom', stroke: 'custom', speedPercent: 80, strokeMin: 10, strokeMax: 40
+        });
+        assert.deepEqual(policyFor(force, 'climax'), policyFor(force, 'push'));
+        assert.equal(climaxDriveDiffers(force), false);
+        const split = sanitizeClimaxDrive({
+            forceAdvanced: true,
+            forceSpeedPercent: 80,
+            forceStrokeMin: 10,
+            forceStrokeMax: 40,
+            climaxCustom: true,
+            climaxAdvanced: true,
+            climaxSpeedPercent: 100,
+            climaxStrokeMin: 0,
+            climaxStrokeMax: 100
+        });
+        assert.equal(climaxDriveDiffers(split), true);
+        assert.equal(policyFor(split, 'climax').speedPercent, 100);
+        assert.equal(policyFor(split, 'climax').strokeMax, 100);
+    });
+
+    it('keeps a custom stroke window at least 10 wide and inside 0 to 100', () => {
+        const d = sanitizeClimaxDrive({ forceAdvanced: true, forceStrokeMin: 90, forceStrokeMax: 92 });
+        assert.equal(d.forceStrokeMax - d.forceStrokeMin, 10);
+        assert.ok(d.forceStrokeMin >= 0 && d.forceStrokeMax <= 100);
+        const flipped = sanitizeClimaxDrive({ forceStrokeMin: 70, forceStrokeMax: 20 });
+        assert.equal(flipped.forceStrokeMin, 20);
+        assert.equal(flipped.forceStrokeMax, 70);
     });
 });

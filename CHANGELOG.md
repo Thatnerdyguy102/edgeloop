@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.19
+
+- **Clear stays off until a session is running.** It was still sitting next to Start. Show controls is now a switch on that same row, and it hides once a session starts.
+- **Clear says what a tap will do.** Raise +10, No raise, False edge, Resume, or No session. Hold on the button for every case.
+- **Intensity creep is optional and off.** While a session is running and clear of an edge, a small extra builds on top of the intensity you set. The slider does not move. A pause or an edge removes the extra first. Moving the slider, Clear's raise, or the Handy left and right clears it.
+- **Advanced force and advanced climax.** The short lists stay the usual setup. Advanced replaces them with a speed percent and a stroke window. Different climax behavior still mirrors Force until you turn it on. Came Early can use whatever the climax is set to.
+
 ## 1.1.4.33-fork.18
 
 - **Pause, climax, and Came Early counts have their own colors.** Pauses are red. Climaxes are blue. Came Early stays amber.
