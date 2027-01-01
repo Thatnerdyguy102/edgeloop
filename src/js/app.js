@@ -62,6 +62,7 @@ import {
     describeStallPauseNotice,
     sanitizeSessionLimits
 } from './session-rules.js';
+import { calibrationHandoffDecision, calibrationHandoffMessage } from './calibration-handoff.js';
 import { safeGet, safeParse, safeSet, safeRemove, saveHistoryTrimmed } from './storage.js';
 import { buildBackup, backupFilename, describeBackupExport, readBackup, describeBackupImport, mergeDeviceMaps, countDroppedOnMerge, pruneReservedKeys } from './backup.js';
 import { applySettingSchema } from './settings-schema.js';
@@ -606,7 +607,7 @@ function paintEdgedButton() {
     if (!btn) return;
     const calibrating = state.activeMode === 'calibrate';
     btn.title = calibrating
-        ? 'You are on the edge. Saves this heart rate as your max and eases the toys down, before an orgasm.'
+        ? 'You are on the edge. Locks this exact heart rate and switches this session to Live Edge.'
                     : 'Stop and count an edge the pulse has not reached. Counts for NNN. Does not add a pause.';
 }
 
@@ -1667,7 +1668,9 @@ function updateEngine() {
     if (!Number.isFinite(hr) || hr < 35) hr = min;
 
     const ceiling = workingCeiling(min, typedMax);
-    const max = ceiling.maxHr;
+    let max = ceiling.maxHr;
+    const calibrationHeld = state.activeMode === 'calibrate' && Number.isFinite(state.calibrationProvisionalHr);
+    if (calibrationHeld) max = state.calibrationProvisionalHr;
     // Two heart rates from here on. `sensorHr` is what the monitor measured:
     // every guard, game, counter, the cockpit readout and the session record
     // judge THAT number. `hr` may additionally carry the microphone boost,
@@ -1810,6 +1813,7 @@ function updateEngine() {
         ruinHoldSeconds: state.ruinHoldSeconds,
         oracleState: state.oracleState,
         survivalSpeedFloor: state.survivalSpeedFloor,
+        calibrationHeld: calibrationHeld,
         trainingState: state.trainState,
         settleSecondsLeft: state.settleSecondsLeft,
         settleSpan: state.settleSpan || ORGASM_SETTLE_SECONDS,
@@ -1845,7 +1849,7 @@ function updateEngine() {
         climaxK = climaxApproach(Number.isFinite(t) ? t : NaN, climaxMarks, { rampMs, peakMs, easeMs });
         if (state.activeMode === 'script' && scriptFeed?.hasTrack()) {
             sentPrimary = boostedAllowance(sentPrimary, climaxK);
-        } else if (state.activeMode !== 'script' && climaxK > 0) {
+        } else if (state.activeMode !== 'script' && !isUncappedClimb() && climaxK > 0) {
             const lift = (percent) => {
                 const base = Number(percent) || 0;
                 return Math.round(base + (100 - base) * Math.max(0, Math.min(1, climaxK)));
@@ -1895,7 +1899,10 @@ function updateEngine() {
     if (state.falseEdgeHold && !stillTripped) state.falseEdgeHold = false;
     if (state.resumeEdgeRecovery) {
         if (Date.now() < (state.resumeEdgeHoldUntil || 0)) state.isEdged = true;
-        else if (!state.isEdged) state.resumeEdgeRecovery = false;
+        else if (!state.isEdged) {
+            state.resumeEdgeRecovery = false;
+            state.resumeEdgePainted = false;
+        }
     }
     if (state.manualEdgeSlow && !state.isEdged) state.manualEdgeSlow = false;
     state.strokerSpeed = result.primaryPercent;
@@ -2229,9 +2236,7 @@ function renderCameEarlyButton() {
     kicker.textContent = finishing ? 'The app' : 'Accidental';
     label.textContent = finishing ? 'Finished me' : 'Came Early';
     cameEarlyBtn.title = calibrating
-        ? (state.calibrationPass === 'dual'
-            ? 'Both toys finished you. This heart rate becomes your dual-stim max.'
-            : 'The primary toy finished you. This heart rate becomes your single-stim max.')
+        ? 'This finished you. The line locks under that heart rate, the toys ease down, and this session continues on Live Edge.'
         : finishing
             ? 'Survival finished you. This ends the run. Your Climax HR stays as typed.'
             : 'Log accidental release so local learning engine tightens limits next time.';
@@ -2241,17 +2246,16 @@ function renderCameEarlyButton() {
 function calibrationHintText() {
     const on = state.activeMode === 'calibrate' || state.gameMode === 'calibrate';
     if (!on) return '';
-    const saved = calibrationReading(advancedSettings.calibrationPrimaryHr);
-    const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED';
-    if (state.calibrationPass === 'dual') {
-        return saved
-            ? `Primary and secondary both on. Edged saves the heart rate you are on as the dual max and eases the toys down. The app / Finished me saves the orgasm. The primary max stays ${saved}.`
-            : 'Primary and secondary both on. Edged saves the heart rate you are on as the dual max and eases the toys down. The app / Finished me saves the orgasm.';
+    const which = state.calibrationPass === 'dual' ? 'Both toys are on, so this sets the dual max.' : 'Primary toy only, so this sets the single max.';
+    if (Number.isFinite(state.calibrationProvisionalHr)) {
+        const held = `Holding at ${state.calibrationProvisionalHr}.`;
+        if (state.sessionStatus === 'PAUSED') {
+            return `${which} ${held} Resume, then pause once more to lock this line and switch to Live Edge. Edged locks the exact heart rate now. The on-screen button says End session while you are stopped, so it does not take that second sample.`;
+        }
+        return `${which} ${held} Pause once more to lock this line and switch to Live Edge, or tap Edged to lock the exact heart rate.`;
     }
-    if (saved && !live) {
-        return `Primary device only. Edged saves the heart rate you are on. The app / Finished me saves the orgasm and replaces your single max, now ${saved}.`;
-    }
-    return 'Primary device only. Leave the secondary off. Edged saves the heart rate you are on and eases the toys down. When you orgasm, tap The app / Finished me.';
+    if (state.calibrationNote) return state.calibrationNote;
+    return `${which} Edged locks the heart rate you are on. A pause once the heart rate is up stops the session and holds a line 4 under that reading. Resume, then pause once more, and this session switches to Live Edge. Finished me locks a line 8 under the orgasm.`;
 }
 
 function renderCalibration() {
@@ -2278,6 +2282,9 @@ function leaveCalibration() {
     if (state.gameMode !== 'calibrate' && state.activeMode !== 'calibrate') return false;
     if (state.gameMode === 'calibrate') state.gameMode = null;
     state.calibrationPass = null;
+    state.calibrationPauseCount = 0;
+    state.calibrationProvisionalHr = null;
+    state.calibrationNote = '';
     if (state.activeMode === 'calibrate') state.activeMode = state.teaseMode;
     highlightModeCard();
     renderModeDetail();
@@ -2343,6 +2350,7 @@ function resetSessionCounters() {
     resetRestingWatch();
     state.peakHr = Number.isFinite(state.hrCurrent) ? state.hrCurrent : 70;
     state.isEdged = false;
+    state.resumeEdgePainted = false;
     state.orgasmBoost = 0;
     clearMicBoost(state);
     state.rampdownSecondsLeft = 45;
@@ -2393,6 +2401,10 @@ function resetGameState() {
     state.survivalLastReadingAt = null;
     state.trainState = 'climb';
     state.calibrationPass = null;
+    state.calibrationPauseCount = 0;
+    state.calibrationProvisionalHr = null;
+    state.calibrationNote = '';
+    state.calibrationSettlePause = false;
     state.trainHoldSeconds = 0;
     state.trainEdgesDone = 0;
     state.edgeStallSeconds = 0;
@@ -2561,7 +2573,7 @@ function tickSessionGuardsAndGames() {
                 cueVoice('oracleReset');
             }
         }
-    } else if (isUncappedClimb()) {
+    } else if (isUncappedClimb() && !Number.isFinite(state.calibrationProvisionalHr)) {
         // Edges counted before this game was switched on are ignored. Each
         // new one raises the mark 1 BPM and the speed a step. The clock is
         // slow on purpose: half an hour of it is still a build, not a finish.
@@ -3022,8 +3034,8 @@ setInterval(() => {
 
         // The endgame fires exactly once per session: the Orgasm endgame
         // arms Force Orgasm, which stays a toggle the wearer can cancel.
-        // Survival keeps climbing until Stop. A session length does not end it.
-        if (!state.endgameFired && state.activeMode !== 'survival' && state.chosenTargetSeconds > 0 && state.sessionSeconds >= state.chosenTargetSeconds) {
+        // Survival and Calibration keep climbing until Stop. A session length does not end either one.
+        if (!state.endgameFired && state.activeMode !== 'survival' && state.activeMode !== 'calibrate' && state.chosenTargetSeconds > 0 && state.sessionSeconds >= state.chosenTargetSeconds) {
             const oracleResolving = state.activeMode === 'oracle'
                 && (state.oracleState === 'HOLD' || state.oracleState === 'CLIMAX' || state.orgasmMode);
             // Only an orgasm actually in progress defers the endgame. The
@@ -3243,6 +3255,7 @@ function startOrResumeSession() {
         // Resume after a pause starts in the edge slowdown, even if the
         // sensors are not at the limits. It holds that for a few seconds,
         // then the normal release decides whether to speed back up.
+        state.resumeEdgePainted = !state.isEdged;
         state.isEdged = true;
         state.resumeEdgeRecovery = true;
         state.resumeEdgeHoldUntil = Date.now() + 5000;
@@ -3313,7 +3326,7 @@ playPauseBtn?.addEventListener('click', async () => {
         if (!started && handyHsp?.owns()) releaseHandyHsp();
     } else if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') {
         const source = pendingPauseReason || 'button';
-        if (pauseSession('Paused.', source)) notePauseForLiveCalibration(source);
+        if (pauseSession('Paused.', source)) noteSessionPause(source);
         pendingPauseReason = '';
     }
     checkReadiness();
@@ -3393,6 +3406,7 @@ function applyGreen() {
         state.isEdged = false;
         state.manualEdgeSlow = false;
         state.resumeEdgeRecovery = false;
+        state.resumeEdgePainted = false;
         state.falseEdgeHold = true;
         const tuned = noteFalseEdge(liveCalibration, Date.now());
         const edgeEl = document.getElementById('edgeCount');
@@ -3769,7 +3783,7 @@ function renderLiveCalibration() {
 
     let stateText;
     if (state.activeMode === 'calibrate') {
-        stateText = 'The one-time Calibration mode is running and keeps its own Edged behavior.';
+        stateText = 'Calibration is finding the first line. Live Edge turns on when that line locks, in this same session.';
     } else if (c.ended) {
         stateText = dirty
             ? 'Session ended. Save these tuned thresholds for your next session, or keep your starting thresholds.'
@@ -3777,7 +3791,7 @@ function renderLiveCalibration() {
     } else if (!c.enabled) {
         stateText = 'Off: the starting thresholds are in use. The values shown can still be saved.';
     } else {
-        stateText = 'On: pausing with the on-screen pause button or the Handy power button marks a missed edge and tunes this session.'
+        stateText = 'On: a pause you asked for tunes this session. A lost signal does not. Calibration uses those pauses to find the first line, then hands this session here.'
             + (dirty ? ' Tuned thresholds apply only to this session until you save them.' : '');
     }
     set('liveCalibrationState', stateText);
@@ -3845,6 +3859,7 @@ function restartSurvivalAfterOrgasm() {
     state.survivalBreachTicks = 0;
     state.survivalLastReadingAt = null;
     state.isEdged = false;
+    state.resumeEdgePainted = false;
     state.orgasmBoost = 0;
     state.edgeStallSeconds = 0;
     state.stallPauseElapsed = 0;
@@ -3921,14 +3936,19 @@ function finishSettle() {
     const restart = state.settleRestartsSurvival;
     const outcome = state.settleOutcome;
     const voice = state.settleVoice;
+    const handoffPause = state.calibrationSettlePause;
     clearSettle();
+    state.calibrationSettlePause = false;
     document.getElementById('rampdownNotice')?.classList.add('hidden');
     // The tap already said its line. The stop at the end of the ease should
     // not say it again. An ending with no line of its own still gets the
     // normal stop cue.
     if (restart) restartSurvivalAfterOrgasm();
     else if (ends) stopSession(outcome || 'Stopped', voice ? false : null);
-    else updateEngine();
+    else if (handoffPause && (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN')) {
+        // The orgasm already set the line. This pause only lets them recover.
+        pauseSession('Paused.', 'button');
+    } else updateEngine();
 }
 
 // Put the transport back into its idle look. Shared by stop and reset.
@@ -4198,50 +4218,107 @@ function liveCalibrationHr() {
     return calibrationReading(now);
 }
 
-// Confirm, store, and ease down. `edge` is the wearer saying they are on
-// the edge before an orgasm. Returns false when they cancel.
-function commitCalibrationReading(hr, { edge = false } = {}) {
+// Save the line, leave the climb, and turn Live Edge on in this same session.
+// No confirm: Pause is the Handy button, and a dialog there cannot be answered.
+function commitCalibrationReading(hr, { edge = false, settle = false } = {}) {
     const saved = calibrationReading(advancedSettings.calibrationPrimaryHr);
     const pass = state.calibrationPass === 'dual' && saved ? 'dual' : 'primary';
     const { dual } = stimulationRoles();
-    let voice = edge ? 'Saved. That heart rate is your edge.' : 'Saved. That heart rate is your max.';
-    if (pass === 'dual' && !dual) {
-        const asPrimary = confirm(`The secondary is not on, so this reading is from the primary device alone. Save ${hr} as your primary max instead?`);
-        if (!asPrimary) return false;
-        savePrimaryClimax(hr);
-    } else if (pass === 'dual') {
-        const single = readHrLimits().maxHr;
-        const line = edge
-            ? `Set the dual max to ${hr}, the heart rate you are on? Your primary max stays ${single}. The toys ease down, then stop, before an orgasm. You can change this number by hand.`
-            : `Set the dual max to ${hr}? Your primary max stays ${single}. The toys ease down, then stop. You can change this number by hand.`;
-        if (!confirm(line)) return false;
-        saveDualClimax(hr);
-        if (!edge) voice = 'Saved. That heart rate is your dual-stim max.';
-    } else {
-        const typed = readHrLimits().maxHr;
-        const line = edge
-            ? `Set the primary max to ${hr}, the heart rate you are on? This was your primary device alone. Your typed max is ${typed}. The toys ease down, then stop, before an orgasm. You can change this number by hand. After a rest, a run with both devices sets the dual max.`
-            : `Set the primary max to ${hr}? This was your primary device alone. Your typed max is ${typed}. The toys ease down, then stop. You can change this number by hand. After a rest, a run with both devices sets the dual max.`;
-        if (!confirm(line)) return false;
-        savePrimaryClimax(hr);
+    const asDual = pass === 'dual' && dual;
+    const savedAsPrimary = pass === 'dual' && !dual;
+    if (asDual) saveDualClimax(hr);
+    else savePrimaryClimax(hr);
+    if (edge) {
+        // Resume paints an edge so the toys ease off. That paint is not a
+        // counted edge, and the lock is the sample that should count.
+        if (state.resumeEdgePainted) {
+            state.isEdged = false;
+            state.resumeEdgePainted = false;
+        }
+        countManualEdge();
     }
-    if (edge) countManualEdge();
-    beginSettle({ endsSession: true, outcome: 'Calibration', voiceText: voice });
-    return true;
+    state.calibrationProvisionalHr = null;
+    state.calibrationPauseCount = 0;
+    state.calibrationNote = '';
+    leaveCalibration();
+    state.survivalOverdrive = 0;
+    state.survivalSpeedFloor = SURVIVAL_START_FLOOR;
+    const { ctx } = currentLiveContext();
+    const change = setLiveCalibration(liveCalibration, true, sessionLogOptIn, ctx);
+    if (change.changed && liveCalibration.enabled) {
+        if (change.logging && !sessionLogOptIn) ensureLiveLogging();
+        logLiveCalibration({ type: 'enabled', loggingWasOn: Boolean(change.loggingWasOn) });
+    }
+    if (settle) {
+        state.calibrationSettlePause = true;
+        const started = beginSettle({ endsSession: false, outcome: 'Calibration', voiceText: 'Saved. That heart rate is your max.' });
+        if (!started) {
+            state.calibrationSettlePause = false;
+            if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') pauseSession('Paused.', 'button');
+        }
+    }
+    return { asDual, savedAsPrimary };
+}
+
+function applyCalibrationDecision(decision) {
+    if (!decision || decision.effect === 'ignore' || decision.effect === 'reject') {
+        state.calibrationNote = calibrationHandoffMessage(decision);
+        renderCalibration();
+        return null;
+    }
+    if (decision.effect === 'hold') {
+        state.calibrationPauseCount = decision.pauseCount;
+        state.calibrationProvisionalHr = decision.hr;
+        state.survivalOverdrive = 0;
+        state.calibrationNote = calibrationHandoffMessage(decision);
+        renderCalibration();
+        updateEngine();
+        syncTelemetry();
+        return decision;
+    }
+    const saved = commitCalibrationReading(decision.hr, { edge: decision.countEdge === true, settle: decision.settle === true });
+    liveCalibrationMessage = calibrationHandoffMessage(decision, saved || {});
+    renderLiveCalibration();
+    syncTelemetry();
+    return decision;
+}
+
+function noteCalibrationPause() {
+    if (state.settleSecondsLeft > 0) return;
+    const decision = calibrationHandoffDecision({
+        action: 'pause',
+        hr: liveCalibrationHr(),
+        minHr: readHrLimits().minHr,
+        pauseCount: state.calibrationPauseCount || 0,
+        provisionalHr: state.calibrationProvisionalHr
+    });
+    applyCalibrationDecision(decision);
+}
+
+// A pause the wearer asked for. During Calibration it is a sample, and it
+// must not also be a Live Edge tune. After the handoff, the same buttons
+// belong to Live Edge.
+function noteSessionPause(source) {
+    if (isRemotePage) return;
+    if (state.activeMode === 'calibrate') noteCalibrationPause(source);
+    else notePauseForLiveCalibration(source);
 }
 
 function markCalibrationEdge() {
     if (state.sessionStatus !== 'RUNNING' && state.sessionStatus !== 'PAUSED') {
-        confirm('Press play first. Edged saves the heart rate you are on once Calibration is running.');
+        state.calibrationNote = 'Press play first. Edged locks the heart rate you are on once Calibration is running.';
+        renderCalibration();
         return false;
     }
     if (state.settleSecondsLeft > 0) return false;
-    const hr = liveCalibrationHr();
-    if (hr === null) {
-        confirm('Edged needs a heart-rate reading between 40 and 220 before it can save your max.');
-        return false;
-    }
-    return commitCalibrationReading(hr, { edge: true });
+    const decision = calibrationHandoffDecision({
+        action: 'edge',
+        hr: liveCalibrationHr(),
+        minHr: readHrLimits().minHr,
+        pauseCount: state.calibrationPauseCount || 0,
+        provisionalHr: state.calibrationProvisionalHr
+    });
+    return applyCalibrationDecision(decision);
 }
 
 function savePrimaryClimax(hr) {
@@ -4297,14 +4374,14 @@ function offerCalibration() {
     // Whichever devices are on decides the number this run replaces. A saved
     // max is not a reason to refuse another run.
     if (dual) {
-        const ok = confirm(`Both devices are on, so this run sets your dual max. It is ${dualMax} now. Your single max stays ${single}.\n\nIt slowly pushes. Tap Edged when you are on the edge, before it finishes you. That saves this heart rate as your dual max and eases the toys down. If it does finish you, tap the button labeled The app / Finished me.\n\nStart the both-devices run? Press play when you are ready.`);
+        const ok = confirm(`Both devices are on, so this run sets your dual max. It is ${dualMax} now. Your single max stays ${single}.\n\nIt slowly pushes. Edged locks the heart rate you are on. Pause, once the heart rate is up, stops the session and holds a line a little under that reading. Resume, then the next pause locks it. While stopped, the on-screen button says End session. The Handy power button resumes. Either way this same session switches to Live Edge. If it finishes you, tap Finished me.\n\nStart the both-devices run? Press play when you are ready.`);
         if (!ok) return false;
         armCalibration('dual');
         return true;
     }
     const ok = confirm(hadPrimary
-        ? `Primary device only, so this run sets your single max. It is ${single} now.\n\nIt slowly pushes. Tap Edged when you are on the edge, before it finishes you. That replaces your single max and eases the toys down. If it does finish you, tap the button labeled The app / Finished me.\n\nStart the primary run? Press play when you are ready.`
-        : 'Calibration matches the app to your body and your toys.\n\nUse your primary stimulation device alone and leave the secondary off. It slowly pushes. Tap Edged when you are on the edge, before it finishes you. That saves this heart rate as your single max and eases the toys down. If it does finish you, tap the button labeled The app / Finished me.\n\nA later run with both devices on replaces the dual max. You can change either number by hand at any time.\n\nStart the primary run? Press play when you are ready.');
+        ? `Primary device only, so this run sets your single max. It is ${single} now.\n\nIt slowly pushes. Edged locks the heart rate you are on. Pause, once the heart rate is up, stops the session and holds a line a little under that reading. Resume, then the next pause locks it. While stopped, the on-screen button says End session. The Handy power button resumes. Either way this same session switches to Live Edge. If it finishes you, tap Finished me.\n\nStart the primary run? Press play when you are ready.`
+        : 'Calibration finds your first line, then this same session switches to Live Edge.\n\nUse your primary device alone and leave the secondary off. It slowly pushes. Edged locks the heart rate you are on. Pause, once the heart rate is up, stops the session and holds a line a little under that reading. Resume, then the next pause locks it. While stopped, the on-screen button says End session. The Handy power button resumes. If it finishes you, tap Finished me.\n\nA later run with both devices on replaces the dual max. You can change either number by hand.\n\nStart the primary run? Press play when you are ready.');
     if (!ok) return false;
     armCalibration('primary');
     return true;
@@ -4363,12 +4440,18 @@ cameEarlyBtn?.addEventListener('click', () => {
 function performCameEarly() {
     if (state.activeMode === 'calibrate') {
         if (state.sessionStatus !== 'RUNNING' && state.sessionStatus !== 'PAUSED') {
-            confirm('Press play first. Finished me saves the heart rate once Calibration is running.');
+            state.calibrationNote = 'Press play first. Finished me sets the line once Calibration is running.';
+            renderCalibration();
             return;
         }
-        const hr = finishHr();
-        if (hr === null) return;
-        commitCalibrationReading(hr, { edge: false });
+        const decision = calibrationHandoffDecision({
+            action: 'orgasm',
+            hr: finishHr(),
+            minHr: readHrLimits().minHr,
+            pauseCount: state.calibrationPauseCount || 0,
+            provisionalHr: state.calibrationProvisionalHr
+        });
+        applyCalibrationDecision(decision);
         return;
     }
     if (state.activeMode === 'survival') {
@@ -4549,7 +4632,7 @@ const MODE_DETAILS = {
     ruin: 'The stroker keeps moving through the edge. After about 12 seconds on the mark it stops dead for 18 seconds and the other toy drops low, so it can leak without a full orgasm. "At the ceiling" does not govern the ride or that stop.',
     oracle: 'Pulls you up and holds the edge, then decides how the session ends. Climax and denial wait for your Mystery minimum. The stroke range is the tease mode you selected.',
     survival: 'Each edge raises your max by 1 BPM and the speed a little. The climb takes about half an hour to get hard, and "At the ceiling" does not stop the toys or end the run. A session length does not end it either. Tap Finished me when you come: the toys ease down, then the climb and the warm-up start again. Pause, then End session, when you are done. The pattern is the play style you picked.',
-    calibrate: 'A climb of its own, separate from Survival. Edged saves the heart rate you are on and eases the toys down, before an orgasm. The app / Finished me saves the orgasm. The first run is your primary stimulation device alone. After a rest, a run with both devices saves the dual max. You can change either number by hand. "At the ceiling" does not stop the toys or end the run.',
+    calibrate: 'A climb of its own, separate from Survival. Edged locks the heart rate you are on. Pause, once the heart rate is up, stops the session and holds a line a little under that reading. Resume, then the next pause locks it. While stopped, the on-screen button says End session. Either way this same session switches to Live Edge. Finished me locks a line under the orgasm and eases down. The first run is your primary device alone. A later run with both devices sets the dual max. You can change either number by hand. Until a pause holds a line, "At the ceiling" does not stop the toys, and the session timer does not end this climb.',
     edgetrain: 'Hold the edge for the time you set. Drop early and it does not count. After the set number of holds it offers to finish you. The stroke range is the tease mode you selected.',
     nnn: 'A daily edge quota between the start and end dates on the card. The app counts the days you did not open it and adds those edges to today. Each missed day also asks you to hold the edge longer before it counts. At the quota the toys ease down and the session ends. There is no orgasm.',
     script: 'Your video and its funscript. The session warm-up does not apply, so the file plays at once. Shorten and skip: strokes get shorter as you climb, and the toy skips them at your edge. Keep the script: strokes stay the shape in the file, and your heart rate only turns them down. The primary meter is how much of the file is allowed, and 100% is the whole file inside your travel range.',
@@ -5035,7 +5118,7 @@ document.getElementById('calibrateBtn')?.addEventListener('click', () => {
             sendPeerCommand({ type: 'CALIBRATE', pass: 'off' });
             return;
         }
-        const ok = confirm('Start calibration on this session? Edged saves the heart rate you are on. Finished me saves the orgasm. The toys already connected on the host decide single or dual.');
+        const ok = confirm('Start calibration on this session? Edged locks the heart rate you are on. A pause holds a slightly lower line, then you resume and pause once more to lock it. While stopped, the on-screen button says End session. Finished me locks under the orgasm. Then this same session switches to Live Edge. The toys already connected on the host decide single or dual.');
         if (ok) sendPeerCommand({ type: 'CALIBRATE', pass: 'start' });
         return;
     }
@@ -6970,7 +7053,7 @@ async function handyPowerButton(origin = 'hamp') {
     lastHandyPowerAt = now;
     logHandyEvent({ kind: 'power-button-session', origin, status: state.sessionStatus });
     if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') {
-        if (pauseSession('Paused.', 'power')) notePauseForLiveCalibration('power');
+        if (pauseSession('Paused.', 'power')) noteSessionPause('power');
     } else if (state.sessionStatus === 'PAUSED') {
         if (handyBeatSyncWanted()) {
             const ready = await handyHsp.prepare(handyHspWindow());
@@ -8514,7 +8597,9 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
                 else playPauseBtn?.click();
             },
             onPauseRequest: () => {
-                if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') pauseSession('Paused.', 'player');
+                if (state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN') {
+                    if (pauseSession('Paused.', 'player')) noteSessionPause('player');
+                }
             },
             onEnded: () => {
                 const live = state.sessionStatus === 'RUNNING' || state.sessionStatus === 'RAMPDOWN' || state.sessionStatus === 'PAUSED';
@@ -8523,7 +8608,7 @@ if (!isRemotePage && scriptFeed && document.getElementById('playerVideo')) {
                     continueAfterVideo();
                     return;
                 }
-                if (state.activeMode === 'survival') return;
+                if (state.activeMode === 'survival' || state.activeMode === 'calibrate') return;
                 if (state.sessionStatus === 'RUNNING' && !state.endgameFired) {
                     state.scriptVideoClock = true;
                     state.chosenTargetSeconds = Math.max(1, state.sessionSeconds);

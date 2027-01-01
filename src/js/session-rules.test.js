@@ -436,7 +436,7 @@ describe('survival climb', () => {
         assert.ok(handler, 'Finished me has no handler on the Came Early button');
         assert.match(handler[0], /activeMode === 'calibrate'/);
         assert.match(handler[0], /activeMode === 'survival'/);
-        assert.match(handler[0], /commitCalibrationReading\(hr, \{ edge: false \}\)/);
+        assert.match(handler[0], /action: 'orgasm'/);
         assert.match(handler[0], /finishHr\(\)/);
         const calibrateBranch = handler[0].split("activeMode === 'survival'")[0];
         assert.equal(calibrateBranch.includes('suggestedMaxHrOffset'), false);
@@ -446,12 +446,12 @@ describe('survival climb', () => {
         assert.ok(save, 'calibration save left the Came Early button');
         assert.match(save[0], /saveDualClimax/);
         assert.match(save[0], /savePrimaryClimax/);
-        assert.match(save[0], /confirm\(/);
-        assert.match(save[0], /countManualEdge\(\)/);
+        assert.equal(save[0].includes('confirm('), false, 'a calibration lock cannot wait on a dialog');
+        assert.equal(save[0].includes('endsSession: true'), false, 'calibration must not end the session');
         const mark = src.match(/function markCalibrationEdge[\s\S]*?function savePrimaryClimax/);
         assert.ok(mark, 'Edged has no calibration path');
         assert.match(mark[0], /liveCalibrationHr\(\)/);
-        assert.match(mark[0], /commitCalibrationReading\(hr, \{ edge: true \}\)/);
+        assert.match(mark[0], /action: 'edge'/);
         assert.equal(mark[0].includes('finishHr'), false);
         assert.equal(mark[0].includes('suggestedMaxHrOffset'), false);
     });

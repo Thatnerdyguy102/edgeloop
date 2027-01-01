@@ -31,6 +31,8 @@ export const state = {
     recap: null,
     peakHr: 70,
     isEdged: false,
+    // Resume can paint an edge so the toys ease off. That paint is not a count.
+    resumeEdgePainted: false,
     orgasmMode: false,
     // 'off', 'push' (Force, not yet the climax), or 'climax'.
     orgasmPhase: 'off',
@@ -147,6 +149,13 @@ export const state = {
     trainState: 'climb',
     // Which Calibration run is armed: 'primary', 'dual', or null.
     calibrationPass: null,
+    // Pauses that counted as "a bit past the edge" during this climb.
+    calibrationPauseCount: 0,
+    // The line a pause is holding. Null while the climb is still open.
+    calibrationProvisionalHr: null,
+    calibrationNote: '',
+    // After Finished me eases down, pause once. That pause is not a Live Edge sample.
+    calibrationSettlePause: false,
     trainHoldSeconds: 0,
     trainEdgesDone: 0,
     lastSpokenPrompt: '',

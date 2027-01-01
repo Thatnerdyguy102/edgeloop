@@ -280,6 +280,9 @@ export function calculateEngineOutputs({
     strokeMode,
     oracleState = 'IDLE',
     survivalSpeedFloor = 30,
+    // A calibration pause has already picked a line. Stop the open climb and
+    // let the normal ceiling rules hold there until the session hands off.
+    calibrationHeld = false,
     trainingState = 'climb',
     settleSecondsLeft = 0,
     settleSpan = 45,
@@ -500,7 +503,7 @@ export function calculateEngineOutputs({
         const oracle = applyOracle(oracleState, climbProgress, nextIsEdged, orgasmMode, seconds, crawlPercent);
         primaryPercent = oracle.primary;
         secondaryPercent = oracle.secondary;
-    } else if (isUncappedClimb(mode)) {
+    } else if (isUncappedClimb(mode) && !calibrationHeld) {
         const floor = clamp(finiteOr(survivalSpeedFloor, 30), 5, 100);
         // Force Orgasm ramps from this floor; it does not replace it with a flat 100.
         primaryPercent = floor;

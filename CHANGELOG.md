@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.21
+
+- **Calibration hands off to Live Edge in the same session.** Edged locks the exact heart rate. A pause only counts once the heart rate is up from resting. That pause stops the session and holds the climb 4 BPM under the reading. Resume, then the next pause locks the lower line. While stopped, the on-screen button says End session, so it does not take that second sample. The Handy power button resumes. Finished me locks 8 BPM under the orgasm and eases down. Then Live Edge turns on, and session logging turns on with it, without starting over. A pause near resting does not set a line. Live Edge stays off during the climb, so the two never edit the same press. The session timer, the end of a video, and a video climax mark do not cut the climb short.
+
 ## 1.1.4.33-fork.20
 
 - **Intensity is a percentage.** The slider, Clear, creep, and the Handy left and right all use the same 50% to 150% scale. A step of 10 is 10 percentage points, not 10% of the current value. The top is 150%.

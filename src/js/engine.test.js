@@ -718,6 +718,18 @@ describe('engine modes', () => {
         assert.equal(climbing.newEdgeTriggered, false);
     });
 
+    it('a calibration hold stops the open climb and obeys the ceiling', () => {
+        const open = calculateEngineOutputs({
+            ...running, activeMode: 'calibrate', survivalSpeedFloor: 61, hr: 130, edgeHr: 130, maxHr: 128, ceilingBehaviour: 'stop'
+        });
+        assert.equal(open.primaryPercent, 61);
+        const held = calculateEngineOutputs({
+            ...running, activeMode: 'calibrate', calibrationHeld: true, survivalSpeedFloor: 61,
+            hr: 130, edgeHr: 130, maxHr: 128, ceilingBehaviour: 'stop'
+        });
+        assert.equal(held.primaryPercent, 0);
+    });
+
     it('survival and calibration use the accelerating floor', () => {
         const survival = calculateEngineOutputs({ ...running, activeMode: 'survival', survivalSpeedFloor: 61 });
         const calibrate = calculateEngineOutputs({ ...running, activeMode: 'calibrate', survivalSpeedFloor: 61 });
@@ -1802,7 +1814,7 @@ describe('Survival Mode and Ruin & Leak are the documented exceptions to the cei
         );
         assert.match(
             calibrateDetail[1],
-            /Edged saves the heart rate you are on/,
+            /Edged locks the heart rate you are on/,
             `Calibration must tell the wearer to mark the edge: ${calibrateDetail[1]}`
         );
         const finisherDetail = app.match(/finisher: '([^']*)'/);
