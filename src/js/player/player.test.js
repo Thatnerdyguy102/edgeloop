@@ -500,8 +500,12 @@ describe('player markup', () => {
         assert.ok(html.indexOf('id="deviceBar"') < html.indexOf('id="sessionTimer"'), 'the clock is not in the title bar');
         assert.match(html, /id="headerTools" class="[^"]*\bml-auto\b/);
         assert.doesNotMatch(html, /#headerTools\s*\{[^}]*flex-basis:\s*100%/);
-        assert.match(html, /<\/h1>\s*<span id="roleIndicator"/);
-        assert.match(html, /id="hrStatusCluster" class="[^"]*\bjustify-end\b[\s\S]*id="hrWarningTag"[\s\S]*id="sessionStats" class="[^"]*\bbasis-full\b/);
+        assert.match(html, /id="brandTitle"[\s\S]*?<\/h1>\s*<span id="roleIndicator"/);
+        assert.match(html, /@media \(max-width: 639px\) \{[\s\S]*?#brandTitle \{[^}]*flex-direction:\s*column/);
+        assert.match(html, /id="readoutRow"[\s\S]*id="hrDisplay"[\s\S]*id="sessionTimer"[\s\S]*id="edgeCount"[\s\S]*id="cameEarlyCount"/);
+        assert.doesNotMatch(html, /id="sessionStats"[^>]*\bbasis-full\b/);
+        assert.ok(html.indexOf('id="sessionStats"') < html.indexOf('id="hrChart"') && html.indexOf('id="hrChart"') < html.indexOf('id="hrStatusCluster"') && html.indexOf('id="hrStatusCluster"') < html.indexOf('id="hrWarningTag"') && html.indexOf('id="hrWarningTag"') < html.indexOf('id="simActiveTag"') && html.indexOf('id="simActiveTag"') < html.indexOf('id="staleAlert"'));
+        assert.match(app, /modalEngageSimBtn[\s\S]{0,1600}getElementById\('simActiveTag'\)[\s\S]{0,240}getElementById\('hrWarningTag'\)/);
         assert.match(html, /class="hr-tile hrv-detail-tile[\s\S]*id="liveCalibrationInfo"/);
         assert.doesNotMatch(html, /id="hrvMainControls"/);
         assert.match(html, /repeat\(auto-fit, minmax\(6\.5rem, 1fr\)\)/);

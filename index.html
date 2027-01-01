@@ -269,13 +269,18 @@
     #liveCalibrationInfo {
       grid-column: 1 / -1;
     }
-    /* The tagline is the wide line. The role sits under the name so the
-       icons can share the title row. */
+    /* On a phone the role sits under the name so the icons share the row.
+       Wider than that, it sits to the right of the name. */
     @media (max-width: 639px) {
       #appTagline { display: none; }
+      #brandTitle { flex-direction: column; align-items: flex-start; }
     }
-    #sessionStats { min-width: 0; max-width: 100%; }
-    #timerSubLabel { max-width: 6.5rem; }
+    #sessionStats { min-width: 0; flex: 1 1 auto; }
+    #sessionStats > span { min-width: min-content; }
+    @media (max-width: 639px) {
+      #timerSubLabel { max-width: 2.75rem; }
+      #cameEarlyStatLabel { max-width: 2.15rem; }
+    }
     .hr-tile {
       flex: 1 1 6.25rem;
       display: flex;
@@ -580,8 +585,10 @@
           </svg>
         </div>
         <div class="min-w-0 leading-none">
-          <h1 class="text-lg sm:text-xl font-black tracking-wide text-rose-500">EDGE<span class="text-white">LOOP</span></h1>
-          <span id="roleIndicator" class="inline-block mt-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 uppercase">Local Host</span>
+          <div id="brandTitle" class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h1 class="text-lg sm:text-xl font-black tracking-wide text-rose-500">EDGE<span class="text-white">LOOP</span></h1>
+            <span id="roleIndicator" class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 uppercase">Local Host</span>
+          </div>
           <p id="appTagline" class="text-[9px] sm:text-[10px] text-slate-500 truncate mt-0.5">Autonomous Biofeedback Edging System</p>
         </div>
       </div>
@@ -1383,55 +1390,42 @@
               </div>
             </div>
           </div>
-            <div class="flex flex-wrap items-end gap-x-2 gap-y-1">
-              <div class="flex items-end gap-1.5 shrink-0">
-                <span class="text-3xl sm:text-4xl font-black text-rose-500 font-mono leading-none" id="hrDisplay">--</span>
-                <span class="text-xs text-slate-400 font-mono pb-0.5">BPM</span>
+            <div id="readoutRow" class="flex items-end gap-x-1.5 sm:gap-x-3 min-w-0">
+              <div id="hrReadout" class="flex shrink-0 flex-col items-start leading-none">
+                <span class="flex items-end gap-1">
+                  <span class="text-2xl sm:text-4xl font-black text-rose-500 font-mono leading-none" id="hrDisplay">--</span>
+                  <span class="text-[10px] text-slate-400 font-mono pb-0.5">BPM</span>
+                </span>
                 <span id="hrvReadout" class="hidden items-baseline gap-1" title="RMSSD over the HRV window">
-                  <span class="text-lg font-black text-fuchsia-400 font-mono" id="hrvDisplay">--</span>
+                  <span class="text-sm font-black text-fuchsia-400 font-mono" id="hrvDisplay">--</span>
                   <span class="text-[10px] text-fuchsia-300/80 font-mono">ms</span>
                 </span>
               </div>
-              <div id="hrStatusCluster" class="flex flex-1 flex-wrap items-center justify-end gap-1 min-w-0">
-                <span id="hrWarningTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800 text-rose-300">BLE REQUIRED</span>
-                <span id="simActiveTag" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300">SIMULATOR ACTIVE</span>
-                <span id="hrContactHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300" title="The sensor is transmitting but reports no pulse. Wet the electrodes or tighten the strap / watch band.">NO SKIN CONTACT</span>
-                <span id="hrHoldHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-300" title="No fresh reading yet; the last valid pulse is kept until the signal-loss timeout.">HOLDING LAST READING</span>
-                <span id="hrSignalBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300">SIGNAL RESTORED</span>
-                <span id="warmupBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-700 text-amber-300">WARM-UP: <span id="warmupRemainingText">5:00</span></span>
-                <span id="dualStimBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300">DUAL MAX 125</span>
-                <span id="decayBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-700 text-sky-300">DECAY: -<span id="decayAmountText">0</span> BPM</span>
-                <span id="learnBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300">LEARNED -<span id="learnAmountText">0</span> BPM</span>
-                <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-700 text-rose-300" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span> BPM</span>
-                <span id="edgeHoldBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-700 text-purple-300" title="Pulse relative to this percent of Climax HR is the pullback trigger">HOLD TO <span id="edgeHoldText">140</span></span>
-                <span id="micActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700 text-emerald-300">MIC LISTEN</span>
-                <button id="micReenableBtn" type="button" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700 text-amber-300 hover:bg-amber-900 cursor-pointer" title="Browsers only grant the microphone after a tap">Tap to re-enable microphone</button>
-              </div>
-              <span id="sessionStats" class="basis-full flex flex-wrap items-end justify-between gap-x-2 gap-y-1 min-w-0">
-                <span class="text-right">
-                  <span id="timerSubLabel" class="block text-[9px] text-slate-500 uppercase font-semibold leading-tight">Active Time</span>
-                  <span id="sessionTimer" class="block text-lg font-black text-slate-200 font-mono leading-none">00:00</span>
+              <span id="sessionStats" class="flex min-w-0 items-end justify-between gap-x-1 sm:gap-x-3">
+                <span class="text-right leading-tight">
+                  <span id="timerSubLabel" class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold leading-tight">Active Time</span>
+                  <span id="sessionTimer" class="block text-sm sm:text-lg font-black text-slate-200 font-mono leading-none whitespace-nowrap">00:00</span>
                 </span>
-                <span class="text-right">
-                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Edges</span>
-                  <span id="edgeCount" class="block text-lg font-black text-amber-400 font-mono leading-none">0</span>
-                  <span id="edgeSourceText" class="hidden block text-[9px] font-bold text-amber-200 leading-tight mt-0.5"></span>
+                <span class="text-right leading-tight">
+                  <span class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold">Edges</span>
+                  <span id="edgeCount" class="block text-sm sm:text-lg font-black text-amber-400 font-mono leading-none">0</span>
+                  <span id="edgeSourceText" class="hidden block text-[8px] font-bold text-amber-200 leading-tight mt-0.5"></span>
                 </span>
-                <span class="text-right">
-                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">False</span>
-                  <span id="falseEdgeCount" class="block text-lg font-black text-emerald-400 font-mono leading-none">0</span>
+                <span class="text-right leading-tight">
+                  <span class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold">False</span>
+                  <span id="falseEdgeCount" class="block text-sm sm:text-lg font-black text-emerald-400 font-mono leading-none">0</span>
                 </span>
-                <span class="text-right">
-                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Pauses</span>
-                  <span id="pauseCount" class="block text-lg font-black text-rose-400 font-mono leading-none">0</span>
+                <span class="text-right leading-tight">
+                  <span class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold">Pauses</span>
+                  <span id="pauseCount" class="block text-sm sm:text-lg font-black text-rose-400 font-mono leading-none">0</span>
                 </span>
-                <span class="text-right">
-                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Climaxes</span>
-                  <span id="climaxCount" class="block text-lg font-black text-sky-400 font-mono leading-none">0</span>
+                <span class="text-right leading-tight">
+                  <span class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold">Climaxes</span>
+                  <span id="climaxCount" class="block text-sm sm:text-lg font-black text-sky-400 font-mono leading-none">0</span>
                 </span>
-                <span class="text-right">
-                  <span class="block text-[9px] text-slate-500 uppercase font-semibold">Came Early</span>
-                  <span id="cameEarlyCount" class="block text-lg font-black text-amber-300 font-mono leading-none">0</span>
+                <span class="text-right leading-tight">
+                  <span id="cameEarlyStatLabel" class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold leading-tight">Came Early</span>
+                  <span id="cameEarlyCount" class="block text-sm sm:text-lg font-black text-amber-300 font-mono leading-none whitespace-nowrap">0</span>
                 </span>
               </span>
             </div>
@@ -1440,11 +1434,26 @@
           <!-- 60-Second Real-Time Canvas -->
           <div class="relative">
             <canvas id="hrChart" class="block w-full h-20 sm:h-24 bg-slate-950 rounded-xl border border-slate-800/80"></canvas>
+            <div id="hrStatusCluster" class="absolute top-1 left-1.5 z-[1] flex max-w-[72%] flex-wrap items-center gap-1 pointer-events-none">
+                <span id="hrWarningTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-800 text-rose-300">BLE REQUIRED</span>
+                <span id="simActiveTag" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-700 text-purple-300">SIMULATOR ACTIVE</span>
+                <span id="hrContactHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300" title="The sensor is transmitting but reports no pulse. Wet the electrodes or tighten the strap / watch band.">NO SKIN CONTACT</span>
+                <span id="hrHoldHint" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800/95 border border-slate-600 text-slate-300" title="No fresh reading yet; the last valid pulse is kept until the signal-loss timeout.">HOLDING LAST READING</span>
+                <span id="hrSignalBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-emerald-300">SIGNAL RESTORED</span>
+                <span id="warmupBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300">WARM-UP: <span id="warmupRemainingText">5:00</span></span>
+                <span id="dualStimBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-700 text-purple-300">DUAL MAX 125</span>
+                <span id="decayBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-700 text-sky-300">DECAY: -<span id="decayAmountText">0</span> BPM</span>
+                <span id="learnBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300">LEARNED -<span id="learnAmountText">0</span> BPM</span>
+                <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-700 text-rose-300" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span> BPM</span>
+                <span id="edgeHoldBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-700 text-purple-300" title="Pulse relative to this percent of Climax HR is the pullback trigger">HOLD TO <span id="edgeHoldText">140</span></span>
+                <span id="micActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-emerald-300">MIC LISTEN</span>
+                <button id="micReenableBtn" type="button" class="pointer-events-auto hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300 hover:bg-amber-900 cursor-pointer" title="Browsers only grant the microphone after a tap">Tap to re-enable microphone</button>
+            </div>
             <div class="absolute top-1 right-2 flex gap-2 text-[8px] font-bold pointer-events-none">
               <span class="text-rose-400">HR</span>
               <span class="text-fuchsia-400">HRV</span>
             </div>
-            <div id="staleAlert" class="absolute inset-0 bg-slate-950/85 backdrop-blur-[1px] rounded-xl flex items-center justify-center text-center px-3 text-xs font-bold text-rose-400 hidden">
+            <div id="staleAlert" class="absolute inset-0 z-[2] bg-slate-950/85 backdrop-blur-[1px] rounded-xl flex items-center justify-center text-center px-3 text-xs font-bold text-rose-400 hidden">
               <span id="staleAlertText">WATCHDOG: NO HEART-RATE READING, MOTORS HALTED</span>
             </div>
           </div>
@@ -1579,7 +1588,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.24</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.25</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

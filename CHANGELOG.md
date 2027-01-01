@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.25
+
+- **This is the thatnerdyguy fork of EdgeLoop.** The changelog and the GitHub readme no longer use a personal name.
+- **Heart rate, the clock, and the counts share one row.** The number stays on the left. On a phone it is a little smaller so the clock and the session counts fit beside it.
+- **BLE Required is a stamp on the graph.** It is not its own row. The heart-rate simulator hides that stamp and shows Simulator Active instead. The slider still drives the heart rate.
+- **Local Host sits beside the name on a wider screen.** On a phone it stays under the name, so the icons still fit on that row.
+
 ## 1.1.4.33-fork.24
 
 - **The icons sit beside the name.** Local Host is under EdgeLoop, so Guide, History, Setup, Player, and Share fit on that same row on a phone. They still wrap instead of scrolling the page.

@@ -42,6 +42,13 @@ describe('the documentation does not quote a test count', () => {
         });
     }
 
+    it('names this copy as the thatnerdyguy fork', () => {
+        const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+        const log = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
+        assert.match(readme, /the thatnerdyguy fork of /);
+        assert.match(log, /the thatnerdyguy fork of EdgeLoop/);
+    });
+
     it('the guard would catch the sentences that were wrong', () => {
         // The two real ones, verbatim, so a loosened pattern cannot pass
         // silently. The CHANGELOG line is the reason DATED_COUNT exists: it
