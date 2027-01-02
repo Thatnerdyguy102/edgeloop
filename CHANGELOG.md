@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.30
+
+- **VR layout stays the same page, only larger.** The info marks stay circles instead of tall pills. The on/off switches grow with the cards. The intensity slider keeps its green, amber, and rose, and 50% Gentle, 100% Balanced, and 150% Intense stay under it.
+- **Show controls stacks.** The words sit above the switch. Waiting for a toy stays inside that button, on the normal page and in VR.
+
 ## 1.1.4.33-fork.29
 
 - **The spike brake can be tuned.** It is still on, under Guards & logics. Starts after is how far up the band from resting to the line. Look ahead is how soon that climb would hit the line. Ease to is the slowest the brake takes the pattern. The usual brake is 50, 12 seconds, and 40. Turn it off and those numbers do nothing. Edge Rider still watches the climb on its own.

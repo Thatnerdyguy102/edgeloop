@@ -26,63 +26,107 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+    /* VR is the same page with larger targets. Do not restyle a control
+       into a different shape, and do not paint over a color the page
+       already uses. */
     body.vr-ui button,
     body.vr-ui select,
-    body.vr-ui input[type="number"],
-    body.vr-ui input[type="checkbox"] {
+    body.vr-ui input[type="number"] {
       min-height: 2.75rem;
       font-size: 0.95rem;
     }
-    body.vr-ui input[type="checkbox"] {
-      width: 1.35rem;
-      height: 1.35rem;
-      min-width: 1.35rem;
-      min-height: 1.35rem;
+    body.vr-ui select {
+      font-size: 0.8rem;
+    }
+    body.vr-ui input[type="checkbox"]:not(.sr-only) {
+      width: 1.45rem;
+      height: 1.45rem;
+      min-width: 1.45rem;
+      min-height: 1.45rem;
+    }
+    body.vr-ui button.info-dot {
+      width: 1.85rem;
+      height: 1.85rem;
+      min-width: 1.85rem;
+      min-height: 1.85rem;
+      max-height: 1.85rem;
+      padding: 0;
+      font-size: 0.85rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+    body.vr-ui input.peer.sr-only + span.rounded-full {
+      width: 3.15rem;
+      height: 1.7rem;
+      flex: none;
+    }
+    body.vr-ui input.peer.sr-only + span.rounded-full::after {
+      width: 1.25rem;
+      height: 1.25rem;
+      top: 0.2rem;
+      left: 0.22rem;
+    }
+    body.vr-ui input.peer:checked.sr-only + span.rounded-full::after {
+      transform: translateX(1.5rem);
     }
     body.vr-ui input[type="number"] {
-      min-height: 3rem;
-      min-width: 4.5rem;
+      min-height: 2.75rem;
+      min-width: 3.4rem;
       font-size: 1.05rem;
     }
     body.vr-ui input[type="number"]::-webkit-inner-spin-button,
     body.vr-ui input[type="number"]::-webkit-outer-spin-button {
-      transform: scale(1.45);
-      margin-right: 0.2rem;
+      transform: scale(1.35);
+      margin-right: 0.15rem;
     }
     body.vr-ui input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      height: 2.5rem;
-      background: transparent;
-      accent-color: #34d399;
+      height: 1.75rem;
       cursor: pointer;
     }
-    body.vr-ui input[type="range"]::-webkit-slider-runnable-track {
-      height: 0.45rem;
-      background: #334155;
-      border-radius: 9999px;
-    }
-    body.vr-ui input[type="range"]::-webkit-slider-thumb {
+    body.vr-ui #intensitySlider {
       -webkit-appearance: none;
       appearance: none;
-      width: 1.75rem;
       height: 1.75rem;
-      margin-top: -0.65rem;
-      border-radius: 9999px;
-      background: #34d399;
-      border: 2px solid #ecfdf5;
+      background: transparent;
+      accent-color: auto;
     }
-    body.vr-ui input[type="range"]::-moz-range-track {
-      height: 0.45rem;
-      background: #334155;
+    body.vr-ui #intensitySlider::-webkit-slider-runnable-track {
+      height: 0.7rem;
       border-radius: 9999px;
+      background: linear-gradient(to right, #10b981, #f59e0b, #f43f5e);
     }
-    body.vr-ui input[type="range"]::-moz-range-thumb {
-      width: 1.75rem;
-      height: 1.75rem;
-      border: 2px solid #ecfdf5;
+    body.vr-ui #intensitySlider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 1.65rem;
+      height: 1.65rem;
+      margin-top: -0.48rem;
       border-radius: 9999px;
-      background: #34d399;
+      background: #fff;
+      border: 3px solid #0f172a;
+    }
+    body.vr-ui #intensitySlider::-moz-range-track {
+      height: 0.7rem;
+      border-radius: 9999px;
+      background: linear-gradient(to right, #10b981, #f59e0b, #f43f5e);
+      border: 0;
+    }
+    body.vr-ui #intensitySlider::-moz-range-thumb {
+      width: 1.65rem;
+      height: 1.65rem;
+      border-radius: 9999px;
+      background: #fff;
+      border: 3px solid #0f172a;
+    }
+    body.vr-ui #intensitySlider + div {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+    body.vr-ui #intensityValDisplay {
+      font-size: 1.15rem;
     }
     /* Theater stays in the page. The stage fills the window under the
        header. The file panel and the controls move underneath, so they
@@ -492,19 +536,22 @@
     }
     #idleControlsToggle:not(.hidden) {
       display: inline-flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: flex-end;
-      gap: 0.4rem;
-      padding: 0.35rem 0.1rem 0.35rem 0.35rem;
+      justify-content: center;
+      gap: 0.2rem;
+      padding: 0.15rem 0.2rem;
       border: 0;
       background: transparent;
       color: #94a3b8;
       font-size: 10px;
       font-weight: 700;
-      line-height: 1.15;
-      text-align: right;
+      line-height: 1.05;
+      text-align: center;
+      white-space: normal;
       cursor: pointer;
       min-width: 0;
+      max-width: 4.6rem;
     }
     #idleControlsToggle .idle-switch {
       position: relative;
@@ -534,8 +581,9 @@
       transform: translateX(1rem);
     }
     body.vr-ui #idleControlsToggle:not(.hidden) {
-      font-size: 0.95rem;
-      gap: 0.6rem;
+      font-size: 0.72rem;
+      max-width: 5.2rem;
+      gap: 0.35rem;
     }
     body.vr-ui #idleControlsToggle .idle-switch {
       width: 2.75rem;
@@ -554,6 +602,24 @@
       max-width: none !important;
       width: 100%;
       min-width: 0;
+      overflow: hidden;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.15;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+    #sessionControlBar #playPauseText,
+    #hudSessionSlot #playPauseText {
+      flex: 1 1 4rem;
+      min-width: 0;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    body.vr-ui #sessionPlayPauseBtn {
+      font-size: 0.78rem;
+      letter-spacing: 0;
     }
     /* The native date glyph is a dark mark on this dark field. Force it
        light and give it a 44 px target so a tablet and a mouse can hit it. */
@@ -646,7 +712,7 @@
                   <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-purple-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
                 </span>
               </label>
-              <button type="button" id="showSecondaryInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="showSecondaryInfo" title="No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.">i</button>
+              <button type="button" id="showSecondaryInfoBtn" class="info-dot w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="showSecondaryInfo" title="No secondary toy is connected, so secondary settings stay hidden. Turn this on to show them anyway.">i</button>
             </div>
             </div>
           </div>
@@ -1360,7 +1426,7 @@
                     <input id="liveCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Live Edge Calibration">
                     <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-teal-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
                   </label>
-                  <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
+                  <button type="button" id="liveCalibrationInfoBtn" class="info-dot w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
                 </div>
               </div>
               <div class="hr-tile hrv-detail-tile hidden" id="hrvWindowTile">
@@ -1494,7 +1560,7 @@
                   <input id="intensityCreepToggle" type="checkbox" class="sr-only peer" aria-label="Intensity creep">
                   <span class="relative block w-8 h-4 bg-slate-700 rounded-full peer-checked:bg-amber-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"></span>
                 </label>
-                <button type="button" id="intensityCreepInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="intensityCreepInfo" title="Adds percentage points on top of the set intensity, on the 50% to 150% scale. Not a fraction of the current value. Never past 150%. A pause or an edge removes the extra first. The slider, Clear's raise, and Handy left and right clear it.">i</button>
+                <button type="button" id="intensityCreepInfoBtn" class="info-dot w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="intensityCreepInfo" title="Adds percentage points on top of the set intensity, on the 50% to 150% scale. Not a fraction of the current value. Never past 150%. A pause or an edge removes the extra first. The slider, Clear's raise, and Handy left and right clear it.">i</button>
               </span>
               <span id="intensityValDisplay" class="font-mono font-bold text-amber-400 shrink-0">100%</span>
             </div>
@@ -1616,7 +1682,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.29</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.30</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1702,7 +1768,7 @@
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Connection</span>
-            <button type="button" id="handyConnectionInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="handyConnectionInfo" title="Automatic, Newer, and Legacy">i</button>
+            <button type="button" id="handyConnectionInfoBtn" class="info-dot w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="handyConnectionInfo" title="Automatic, Newer, and Legacy">i</button>
           </div>
           <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Handy connection method">
             <button id="handyConnAuto" type="button" class="py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs transition cursor-pointer">Automatic</button>
@@ -2316,7 +2382,7 @@
             <div class="flex justify-between items-center gap-2">
               <label for="proportionalCalibrationToggle" class="text-xs font-bold text-slate-200">Miss size</label>
               <span class="flex items-center gap-2 shrink-0">
-                <button type="button" id="proportionalCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="proportionalCalibrationInfo" title="First-line miss size">i</button>
+                <button type="button" id="proportionalCalibrationInfoBtn" class="info-dot w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="proportionalCalibrationInfo" title="First-line miss size">i</button>
                 <label class="relative inline-flex items-center cursor-pointer">
                   <input id="proportionalCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Scale the first calibration line by the size of the miss">
                   <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-rose-700"></div>
