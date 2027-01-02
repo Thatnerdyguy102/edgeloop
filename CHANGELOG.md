@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.26
+
+- **The Handy connection can be chosen.** Open The Handy and pick Automatic, Newer, or Legacy. Automatic tries the newer connection on firmware 4. Newer keeps the range buttons and the pattern as separate strokes, so a range you set is not replaced by the next pattern stroke. Legacy is the older connection, and the next pattern stroke does replace that range. The device card says which one is in use.
+- **Firmware 3 cannot be forced onto Newer.** It tells you to update the firmware, or to choose Automatic or Legacy. The pattern keeps moving on the older connection until you do. If Newer fails on firmware 4, tap Newer again to retry.
+
 ## 1.1.4.33-fork.25
 
 - **This is the thatnerdyguy fork of EdgeLoop.** The changelog and the GitHub readme no longer use a personal name.

@@ -229,6 +229,7 @@ export const SETTING_SANITIZERS = {
     handyHwMax: passToOwner,
     envelopeMigrated: boolean('envelopeMigrated'),
     handyEndMargin: (value) => clampEndMargin(value),
+    handyConnection: oneOf('handyConnection', ['auto', 'newer', 'legacy']),
 
     stallGuard: boolean('stallGuard'),
     stallGuardSeconds: (value) => clampStallGuardSeconds(value),

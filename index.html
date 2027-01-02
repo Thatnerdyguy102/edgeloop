@@ -657,6 +657,7 @@
             <div class="flex flex-col min-w-0 flex-1">
               <span class="text-[8px] font-bold uppercase tracking-wider text-slate-400 leading-tight">The Handy</span>
               <span id="badgeHandyText" class="text-[11px] text-slate-200 font-medium truncate block mt-0.5">Disconnected</span>
+              <span id="badgeHandyConnection" class="text-[9px] font-mono text-slate-500 hidden mt-0.5"></span>
               <span id="badgeHandyBattery" class="text-[9px] font-mono text-emerald-400 hidden mt-0.5">🔋 --%</span>
             </div>
           </button>
@@ -1588,7 +1589,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.25</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.26</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1670,6 +1671,21 @@
           <input id="modalHandyInput" type="text" placeholder="e.g. 12345678" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 font-mono text-xs outline-none focus:border-rose-500 text-slate-200">
         </div>
         <div id="modalHandyMsg" class="text-xs text-slate-500">Status: Offline</div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Connection</span>
+            <button type="button" id="handyConnectionInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="handyConnectionInfo" title="Automatic, Newer, and Legacy">i</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Handy connection method">
+            <button id="handyConnAuto" type="button" class="py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs transition cursor-pointer">Automatic</button>
+            <button id="handyConnNewer" type="button" class="py-1.5 rounded-lg bg-slate-800 text-slate-400 font-bold text-xs hover:text-white transition cursor-pointer">Newer</button>
+            <button id="handyConnLegacy" type="button" class="py-1.5 rounded-lg bg-slate-800 text-slate-400 font-bold text-xs hover:text-white transition cursor-pointer">Legacy</button>
+          </div>
+          <p id="handyConnectionStatus" class="text-[10px] text-slate-400 leading-snug">Automatic. The choice is made when the Handy connects.</p>
+          <p id="handyConnectionError" class="hidden text-[10px] text-rose-300 leading-snug"></p>
+          <p id="handyConnectionInfo" class="hidden text-[9px] text-slate-400 leading-snug">Automatic tries the newer connection on firmware 4. Newer keeps the up and down range and the pattern as two separate strokes, so a range you set is not replaced by the next pattern stroke. Legacy is the older connection. The pattern stays dynamic, but the next pattern stroke replaces a range set with the buttons. Choose Newer to try again when Automatic could not use it. Firmware 3 cannot use Newer. Update the firmware, or choose Automatic or Legacy.</p>
+        </div>
 
         <!-- Handy Stimulation Role & Speed Cap -->
         <div class="pt-3 border-t border-slate-800 space-y-2.5">

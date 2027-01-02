@@ -243,6 +243,9 @@ export const advancedSettings = {
     // linear axes are servo position targets and never gain carriage speed
     // from a wider zone, so they share the envelope but not this.
     handyEndMargin: HANDY_DEFAULT_END_MARGIN,
+    // Which Handy connection to use. auto probes. newer insists on the v3
+    // split. legacy stays on the older single stroke.
+    handyConnection: 'auto',
     stallGuard: true,
     stallGuardSeconds: 20,
     stallPauseSeconds: 8,

@@ -109,7 +109,7 @@ import {
     intensityChanged, strokeChanged, adoptDeviceRange, mapStrokeToSessionRange, currentStroke, setStartingStroke,
     intensityForDeviceSpeed, intensityForPlaybackRate, setSessionIntensity, savedStartingValues, markSaved
 } from './handy-session.js';
-import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents, clearButtonHeldRange } from './hardware/handy.js';
+import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents, clearButtonHeldRange, setHandyConnectionPreference, redecideStrokeControl, getHandyConnectionStatus } from './hardware/handy.js';
 import { createHandyHsp } from './hardware/handy-hsp.js';
 import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from './hardware/handy-hsp-protocol.js';
 import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
@@ -284,6 +284,7 @@ if (storedSettings && typeof storedSettings === 'object' && !Array.isArray(store
     Object.assign(advancedSettings, parsed);
     if (migrated) persistSettings();
 }
+setHandyConnectionPreference(advancedSettings.handyConnection);
 
 // Heart-rate signal watchdog (hr-watchdog.js). Its clocks are reset on BLE
 // connect and when the simulator is engaged, never on START / RESUME: a
@@ -6987,6 +6988,88 @@ function handyBatteryLabel() {
     return state.handyBattery !== null && state.handyBattery !== undefined ? `🔋 ${state.handyBattery}%` : null;
 }
 
+const HANDY_CONN_SELECTED = 'py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs transition cursor-pointer';
+const HANDY_CONN_IDLE = 'py-1.5 rounded-lg bg-slate-800 text-slate-400 font-bold text-xs hover:text-white transition cursor-pointer';
+
+function paintHandyConnection() {
+    const status = getHandyConnectionStatus();
+    const pref = status.preference;
+    const buttons = [
+        ['handyConnAuto', 'auto'],
+        ['handyConnNewer', 'newer'],
+        ['handyConnLegacy', 'legacy']
+    ];
+    for (const [id, mode] of buttons) {
+        const btn = document.getElementById(id);
+        if (btn) btn.className = mode === pref ? HANDY_CONN_SELECTED : HANDY_CONN_IDLE;
+    }
+    const line = document.getElementById('handyConnectionStatus');
+    const error = document.getElementById('handyConnectionError');
+    const card = document.getElementById('badgeHandyConnection');
+    let text = 'Automatic. The choice is made when the Handy connects.';
+    let cardText = '';
+    if (!handyConnected) {
+        if (pref === 'newer') text = 'Newer, chosen by you. It is tried when the Handy connects.';
+        else if (pref === 'legacy') text = 'Legacy, chosen by you. The older connection is used when the Handy connects.';
+    } else if (status.refused) {
+        text = pref === 'newer' ? 'Newer was refused. The pattern is using the older connection until you choose again.' : 'The connection in use is the older one.';
+    } else if (status.active === 'v3') {
+        text = pref === 'newer'
+            ? 'Newer, chosen by you. Range and pattern are separate strokes.'
+            : 'Automatic chose Newer. Range and pattern are separate strokes.';
+        cardText = 'Newer';
+    } else if (status.active === 'v2') {
+        text = pref === 'legacy'
+            ? 'Legacy, chosen by you. A range set with the buttons is replaced by the next pattern stroke.'
+            : 'Automatic chose Legacy. A range set with the buttons is replaced by the next pattern stroke.';
+        cardText = 'Legacy';
+    } else if (pref === 'legacy') {
+        text = 'Legacy, chosen by you.';
+        cardText = 'Legacy';
+    } else {
+        text = pref === 'newer' ? 'Checking the newer connection.' : 'Checking which connection this Handy can use.';
+    }
+    if (line) line.textContent = text;
+    if (error) {
+        if (status.refused) {
+            error.textContent = status.refused.message;
+            error.classList.remove('hidden');
+        } else {
+            error.textContent = '';
+            error.classList.add('hidden');
+        }
+    }
+    if (card) {
+        const label = status.refused ? 'Newer refused' : cardText;
+        card.textContent = label;
+        card.classList.toggle('hidden', !handyConnected || !label);
+        card.classList.toggle('text-rose-300', Boolean(status.refused));
+        card.classList.toggle('text-slate-500', !status.refused);
+    }
+}
+
+async function chooseHandyConnection(mode) {
+    advancedSettings.handyConnection = mode;
+    setHandyConnectionPreference(mode);
+    persistSettings();
+    paintHandyConnection();
+    if (!handyConnected) return;
+    await redecideStrokeControl();
+    paintHandyConnection();
+}
+
+document.getElementById('handyConnectionInfoBtn')?.addEventListener('click', () => {
+    const info = document.getElementById('handyConnectionInfo');
+    const btn = document.getElementById('handyConnectionInfoBtn');
+    if (!info) return;
+    const open = info.classList.toggle('hidden') === false;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.getElementById('handyConnAuto')?.addEventListener('click', () => { chooseHandyConnection('auto'); });
+document.getElementById('handyConnNewer')?.addEventListener('click', () => { chooseHandyConnection('newer'); });
+document.getElementById('handyConnLegacy')?.addEventListener('click', () => { chooseHandyConnection('legacy'); });
+paintHandyConnection();
+
 // A stroke read back from The Handy that differs from what EdgeLoop sent:
 // the wearer changed it with up/down. Move the session range limits by the
 // same amount and return null, so the driver sends EdgeLoop's stroke placed
@@ -7128,6 +7211,7 @@ setHandyHandlers({
     onNotice: (message) => {
         if (!handyConnected || !message) return;
         setHandyStatus(message, 'busy');
+        paintHandyConnection();
     },
     // Not gated on handyConnected: the Disconnect and offline paths drop the
     // link before their stop resolves, and an unconfirmed stop there is the
@@ -7136,7 +7220,8 @@ setHandyHandlers({
         setHandyStatus(message, 'error');
         setBadgeState('Handy', handyConnected ? 'warning' : 'disconnected', 'Stop unconfirmed', handyConnected ? handyBatteryLabel() : null);
         triggerDisconnectAlert(`The Handy did not confirm a stop and may still be moving: check the device. (${message})`, 'handy-stop');
-    }
+    },
+    onStrokeControl: () => { paintHandyConnection(); }
 });
 
 // One connect at a time; a second click while a key is being verified is ignored.
@@ -7179,6 +7264,8 @@ async function connectSavedHandy({ automatic = false } = {}) {
         setHandyStatus(handyConnectedLabel, 'ok');
         setBadgeState('Handy', 'connected', 'The Handy', handyBatteryLabel());
         document.getElementById('modalHandyDisconnectBtn')?.classList.remove('hidden');
+        await redecideStrokeControl();
+        paintHandyConnection();
         if (!automatic) closeModal();
         syncTelemetry();
         return true;
@@ -7232,6 +7319,7 @@ document.getElementById('modalHandyDisconnectBtn')?.addEventListener('click', as
         setHandyStatus('Disconnected, but the stop was not confirmed: check that The Handy is not moving.', 'error');
         setBadgeState('Handy', 'disconnected', 'Stop unconfirmed');
     }
+    paintHandyConnection();
 });
 
 // Best effort: a keepalive stop to The Handy when the page goes away or is

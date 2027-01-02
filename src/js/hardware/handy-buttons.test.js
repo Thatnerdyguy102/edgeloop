@@ -1,7 +1,7 @@
 // Read-back of Handy button changes (up/down stroke, left/right speed) with a mocked fetch.
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectHandy, disconnectHandy, dispatchHandy, readDeviceButtons, setHandyHandlers, checkPatternMode } from './handy.js';
+import { connectHandy, disconnectHandy, dispatchHandy, readDeviceButtons, setHandyHandlers, checkPatternMode, setHandyConnectionPreference, redecideStrokeControl, getHandyConnectionStatus } from './handy.js';
 import { HANDY_API_BASE } from './handy-protocol.js';
 import { HANDY_V3_BASE } from './handy-hsp-protocol.js';
 
@@ -15,6 +15,7 @@ let mode = 0;
 let patternCalls = 0;
 let hampState = 2;
 let v3Available = true;
+let fwVersion = '4.4.0';
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const sent = (path, method) => calls.filter((c) => c.path === path && c.method === method);
@@ -28,6 +29,7 @@ beforeEach(async () => {
     patternCalls = 0;
     hampState = 2;
     v3Available = true;
+    fwVersion = '4.4.0';
     device = { min: 5, max: 95, velocity: 50, gmin: 0.05, gmax: 0.95, lmin: 0, lmax: 1 };
     globalThis.fetch = async (url, init = {}) => {
         const method = init.method || 'GET';
@@ -51,7 +53,7 @@ beforeEach(async () => {
         calls.push({ path, method, body });
         let reply = { result: 0 };
         if (path === '/connected') reply = { connected: true };
-        if (path === '/info') reply = { fwVersion: '4.4.0' };
+        if (path === '/info') reply = { fwVersion };
         if (method === 'PUT' && path === '/slide') device = { ...device, min: body.min, max: body.max };
         if (method === 'PUT' && path === '/hamp/velocity') device.velocity = body.velocity;
         if (method === 'GET' && path === '/slide') reply = { min: device.min, max: device.max };
@@ -74,6 +76,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    setHandyConnectionPreference('auto');
     disconnectHandy();
     await tick(0);
 });
@@ -268,5 +271,54 @@ describe('Handy action button as pattern mode', () => {
         mode = 4;
         assert.equal(await checkPatternMode(KEY, { force: true }), false);
         assert.equal(patternCalls, 0);
+    });
+});
+
+describe('Handy connection choice', () => {
+    it('uses the older stroke when Legacy is chosen, and does not call that a failure', async () => {
+        const notices = [];
+        setHandyHandlers({ onNotice: (m) => notices.push(m) });
+        setHandyConnectionPreference('legacy');
+        calls = [];
+        await redecideStrokeControl();
+        dispatchHandy(50, 20, 80, true, 0, 100, 5);
+        await tick(30);
+        assert.equal(getHandyConnectionStatus().active, 'v2');
+        assert.equal(getHandyConnectionStatus().refused, null);
+        assert.equal(sent('v3/slider/stroke', 'GET').length, 0);
+        assert.equal(sent('v3/hamp/stroke', 'PUT').length, 0);
+        assert.deepEqual(sent('/slide', 'PUT').map((c) => c.body), [{ min: 20, max: 80 }]);
+        assert.equal(notices.length, 0);
+    });
+
+    it('refuses Newer on firmware 3 and says to update or choose again', async () => {
+        disconnectHandy();
+        await tick(5);
+        fwVersion = '3.2.0';
+        const notices = [];
+        setHandyHandlers({ onNotice: (m) => notices.push(m) });
+        setHandyConnectionPreference('newer');
+        await connectHandy(KEY);
+        calls = [];
+        await redecideStrokeControl();
+        const status = getHandyConnectionStatus();
+        assert.equal(status.active, 'v2');
+        assert.equal(status.refused.code, 'firmware');
+        assert.match(status.refused.message, /firmware 3/);
+        assert.match(status.refused.message, /Automatic or Legacy/);
+        assert.equal(sent('v3/slider/stroke', 'GET').length, 0);
+        assert.equal(notices.length, 1);
+    });
+
+    it('retries Newer after a failed attempt', async () => {
+        v3Available = false;
+        setHandyConnectionPreference('newer');
+        await redecideStrokeControl();
+        assert.equal(getHandyConnectionStatus().refused.code, 'probe');
+        assert.match(getHandyConnectionStatus().refused.message, /try again/);
+        v3Available = true;
+        await redecideStrokeControl();
+        assert.equal(getHandyConnectionStatus().active, 'v3');
+        assert.equal(getHandyConnectionStatus().refused, null);
     });
 });

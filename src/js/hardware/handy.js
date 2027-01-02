@@ -127,6 +127,13 @@ let buttonChangeAdoptedAt = 0;
 //               buttons is replaced by the next pattern stroke. Reported,
 //               never hidden by freezing the pattern.
 let strokeControl = 'unknown';
+// How this connection was asked to choose. 'auto' probes. 'newer' insists on
+// the v3 split. 'legacy' stays on the v2 pattern stroke. Survives a reconnect.
+let connectionPreference = 'auto';
+// Set when Newer was asked for and refused. The stroke then stays on v2 so
+// the device still moves, and the caller can show the reason.
+let connectionRefusal = null;
+let decisionGeneration = 0;
 let strokeProbe = null;
 let strokeFallbackNotified = false;
 // The global window last sent (percent), and the HAMP stroke last sent (0-1).
@@ -851,18 +858,54 @@ function firmwareMajor() {
     return m ? Number(m[1]) : null;
 }
 
-function resetStrokeControl() {
+function clearStrokeDecision() {
+    decisionGeneration += 1;
     strokeControl = 'unknown';
     strokeProbe = null;
     strokeFallbackNotified = false;
+    connectionRefusal = null;
+    hampStrokeUnsupported = false;
+    localResendWanted = true;
+}
+
+function resetStrokeControl() {
+    clearStrokeDecision();
     lastGlobalSent = null;
     lastLocalSent = null;
     heldGlobal = null;
     heldEnv = null;
     heldEnvPending = false;
     globalHistory = [];
-    localResendWanted = true;
-    hampStrokeUnsupported = false;
+}
+
+function reportStrokeControl() {
+    callHandler('onStrokeControl', getHandyConnectionStatus());
+}
+
+export function normalizeHandyConnection(value) {
+    return value === 'newer' || value === 'legacy' ? value : 'auto';
+}
+
+export function setHandyConnectionPreference(value) {
+    connectionPreference = normalizeHandyConnection(value);
+    return connectionPreference;
+}
+
+export function getHandyConnectionStatus() {
+    return {
+        preference: connectionPreference,
+        active: strokeControl,
+        firmware: firmwareMajor(),
+        refused: connectionRefusal ? { ...connectionRefusal } : null
+    };
+}
+
+// Drop the current decision and choose again. A second tap on the same
+// choice is a retry, which a failed Newer attempt needs.
+export function redecideStrokeControl() {
+    if (!handyConnected) return Promise.resolve(strokeControl);
+    clearStrokeDecision();
+    return ensureStrokeControl(handyKey);
 }
 
 function useV2Stroke(reason) {
@@ -872,6 +915,7 @@ function useV2Stroke(reason) {
         strokeFallbackNotified = true;
         callHandler('onNotice', `The newer Handy connection is not available for stroke control (${reason}). The pattern stroke stays dynamic, but this Handy connection has one stroke setting, so a range set with the up/down buttons is replaced by the next pattern stroke.`);
     }
+    reportStrokeControl();
 }
 
 // Decide once per connection whether normal sessions can use the v3 split
@@ -879,17 +923,50 @@ function useV2Stroke(reason) {
 export function ensureStrokeControl(key = handyKey) {
     if (strokeControl !== 'unknown') return Promise.resolve(strokeControl);
     if (strokeProbe) return strokeProbe;
+    const generation = decisionGeneration;
     const probe = (async () => {
+        const still = () => generation === decisionGeneration && handyConnected && handyKey === key;
+        if (connectionPreference === 'legacy') {
+            if (!still()) return strokeControl;
+            strokeControl = 'v2';
+            logHandy({ kind: 'stroke-control', control: 'v2', reason: 'chosen' });
+            reportStrokeControl();
+            return strokeControl;
+        }
         const major = firmwareMajor();
-        if (major !== null && major < 4) {
+        if (connectionPreference === 'newer' && major !== null && major < 4) {
+            if (!still()) return strokeControl;
+            connectionRefusal = {
+                code: 'firmware',
+                message: `This Handy is firmware ${major}. The newer connection needs firmware 4. Update the firmware, or choose Automatic or Legacy.`
+            };
+            strokeControl = 'v2';
+            logHandy({ kind: 'stroke-control', control: 'v2', reason: connectionRefusal.message });
+            callHandler('onNotice', connectionRefusal.message);
+            reportStrokeControl();
+            return strokeControl;
+        }
+        if (connectionPreference === 'auto' && major !== null && major < 4) {
+            if (!still()) return strokeControl;
             useV2Stroke(`firmware ${major} is older than firmware 4`);
             return strokeControl;
         }
         const res = await v3Request('/slider/stroke', { key });
-        if (!handyConnected || handyKey !== key) return strokeControl;
+        if (!still()) return strokeControl;
         if (res.ok && parseV3Stroke(res.body)) {
+            connectionRefusal = null;
             strokeControl = 'v3';
-            logHandy({ kind: 'stroke-control', control: 'v3', reason: 'global stroke and HAMP stroke are separate' });
+            logHandy({ kind: 'stroke-control', control: 'v3', reason: connectionPreference === 'newer' ? 'chosen' : 'global stroke and HAMP stroke are separate' });
+            reportStrokeControl();
+        } else if (connectionPreference === 'newer') {
+            connectionRefusal = {
+                code: 'probe',
+                message: `The newer connection did not answer (${res.ok ? 'the stroke could not be read' : res.reason}). Choose Automatic or Legacy, or tap Newer to try again.`
+            };
+            strokeControl = 'v2';
+            logHandy({ kind: 'stroke-control', control: 'v2', reason: connectionRefusal.message });
+            callHandler('onNotice', connectionRefusal.message);
+            reportStrokeControl();
         } else {
             useV2Stroke(res.ok ? 'the global stroke could not be read' : res.reason);
         }
