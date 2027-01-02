@@ -749,14 +749,20 @@ async function startHamp(velocity, rangeConfirmed = Promise.resolve(true)) {
 let velocityCheckInFlight = false;
 
 function putVelocity(v) {
+    const previous = handyLastVelocitySent;
     handyLastVelocitySent = v;
     lastVelocitySendAt = Date.now();
     velocitySeq += 1;
     remember(velocityHistory, { v });
-    handyRequest('/hamp/velocity', { method: 'PUT', body: { velocity: v } }).catch((e) => {
+    handyRequest('/hamp/velocity', { method: 'PUT', body: { velocity: v } }).catch(() => {
         // Force a resend on the next tick; a lost velocity update must not
-        // leave the device stuck at the previous speed.
+        // leave the device stuck at the previous speed. A large slowdown that
+        // never lands stops the toy instead of leaving the last full stroke.
         handyLastVelocitySent = -1;
+        if (previous >= 40 && v <= previous - 25) {
+            handyMotionUnknown = true;
+            stopWithRetry(handyKey).catch(() => {});
+        }
     });
 }
 
@@ -1349,11 +1355,13 @@ export function clearButtonHeldRange() {
 export function dispatchHandy(primarySpeed, strokeMin, strokeMax, force = false, envMin = 0, envMax = 100, endMargin = HANDY_DEFAULT_END_MARGIN) {
     if (!handyConnected || !handyKey) return;
     const now = Date.now();
-    if (!force && (now - handyLastSend < VELOCITY_THROTTLE_MS)) return;
+    const velocity = clampVelocity(primarySpeed);
+    // A big slowdown is not throttled. Leaving force orgasm has to replace
+    // the last full stroke even when the last send was a moment ago.
+    const urgentSlowdown = handyLastVelocitySent >= 40 && velocity <= handyLastVelocitySent - 25;
+    if (!force && !urgentSlowdown && (now - handyLastSend < VELOCITY_THROTTLE_MS)) return;
     handyLastSend = now;
     dispatchSequence += 1;
-
-    const velocity = clampVelocity(primarySpeed);
 
     if (velocity === 0) {
         if (handyIsHampRunning || force || handyStartInFlight || handyMotionUnknown) {

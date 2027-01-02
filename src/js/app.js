@@ -60,6 +60,7 @@ import {
     describeGameNotice,
     describeCutoffNotice,
     describeStallPauseNotice,
+    activeDriveChips,
     sanitizeSessionLimits
 } from './session-rules.js';
 import { calibrationHandoffDecision, calibrationHandoffMessage } from './calibration-handoff.js';
@@ -705,6 +706,7 @@ const CLEAR_CLASS = 'bg-emerald-600 hover:bg-emerald-500 text-white font-bold py
 const EARLY_AMBER = 'bg-amber-950/60 hover:bg-amber-900 border border-amber-800 text-amber-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
 const EARLY_SOFT = 'bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer';
 const EARLY_SOLID = 'bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-rose-950/40';
+const CLIMAX_SOLID = 'bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-sky-950/40';
 const FORCE_IDLE = 'bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center cursor-pointer shadow-lg shadow-violet-950/30 disabled:opacity-40 disabled:cursor-not-allowed';
 const FORCE_ON = 'bg-violet-500 text-white font-bold rounded-xl p-1.5 transition text-xs flex flex-col items-center justify-center animate-pulse cursor-pointer shadow-lg shadow-violet-950/40';
 
@@ -796,11 +798,13 @@ function climaxSplitNow() {
 function paintCameEarlyChrome(kind) {
     if (!cameEarlyBtn) return;
     const hidden = cameEarlyBtn.classList.contains('hidden');
-    cameEarlyBtn.className = kind === 'solid' ? EARLY_SOLID : kind === 'soft' ? EARLY_SOFT : EARLY_AMBER;
+    cameEarlyBtn.className = kind === 'climax' ? CLIMAX_SOLID : kind === 'solid' ? EARLY_SOLID : kind === 'soft' ? EARLY_SOFT : EARLY_AMBER;
     cameEarlyBtn.classList.toggle('hidden', hidden);
     const kicker = document.getElementById('cameEarlyKicker');
     if (kicker) {
-        kicker.className = kind === 'amber'
+        kicker.className = kind === 'climax'
+            ? 'text-[8px] text-sky-100 font-semibold uppercase'
+            : kind === 'amber'
             ? 'text-[8px] text-amber-400 font-semibold uppercase'
             : 'text-[8px] text-rose-100 font-semibold uppercase';
     }
@@ -831,12 +835,12 @@ function paintClimaxButtons() {
         if (kicker) kicker.textContent = 'Climax';
         if (label) label.textContent = 'End climax';
         cameEarlyBtn.title = 'The climax stretch is over. Return to the pattern.';
-        paintCameEarlyChrome('solid');
+        paintCameEarlyChrome('climax');
     } else if (phase === 'push' && split && !finishing) {
         if (kicker) kicker.textContent = 'Now';
         if (label) label.textContent = 'Climax';
         cameEarlyBtn.title = 'The push went over. Switch to the climax behavior and count it.';
-        paintCameEarlyChrome('solid');
+        paintCameEarlyChrome('climax');
     } else if (!finishing) {
         if (phase !== 'push') {
             if (kicker) kicker.textContent = 'Accidental';
@@ -867,6 +871,15 @@ function countClimax() {
     state.climaxes = (state.climaxes || 0) + 1;
     const climaxEl = document.getElementById('climaxCount');
     if (climaxEl) climaxEl.textContent = String(state.climaxes);
+}
+
+function climaxExitNow() {
+    const selected = document.getElementById('climaxExitSelect')?.value;
+    if ((selected === 'drop' || selected === 'ease') && !isRemotePage) {
+        if (advancedSettings.climaxExit !== selected) advancedSettings.climaxExit = selected;
+        return selected;
+    }
+    return climaxDrive().climaxExit;
 }
 
 function leaveClimaxPhase(exit) {
@@ -965,10 +978,14 @@ function controlsWanted() {
 }
 
 function greenInputs() {
-    const span = Math.max(1, (state.effectiveMaxHr || 100) - (state.effectiveMinHr || 60));
+    const min = state.effectiveMinHr;
+    const max = state.effectiveMaxHr || 100;
+    const typed = Number.isFinite(state.typedCeilingHr) ? state.typedCeilingHr : max;
+    const span = Math.max(1, max - (min || 60));
+    const typedSpan = Math.max(1, typed - (min || 60));
     const hr = Number.isFinite(state.sensorHr) ? state.sensorHr : state.hrCurrent;
-    const hrScore = Number.isFinite(hr) && Number.isFinite(state.effectiveMinHr)
-        ? (hr - state.effectiveMinHr) / span : 0;
+    const hrScore = Number.isFinite(hr) && Number.isFinite(min) ? (hr - min) / span : 0;
+    const typedHrScore = Number.isFinite(hr) && Number.isFinite(min) ? (hr - min) / typedSpan : hrScore;
     const snap = hrvSnapshotCache;
     const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
         ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
@@ -976,7 +993,9 @@ function greenInputs() {
         status: state.sessionStatus,
         isEdged: Boolean(state.isEdged) && !(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
         hrScore,
-        hrvScore
+        hrvScore,
+        typedHrScore,
+        decayed: (state.decayApplied || 0) > 0
     };
 }
 
@@ -1610,6 +1629,7 @@ function baseWorkingCeiling(minHr, typedMaxHr) {
         decayEdgeCount: advancedSettings.decayEdgeCount,
         decayBpm: advancedSettings.decayBpm,
         decayFloor: advancedSettings.decayFloor,
+        decayUndo: state.decayUndo || 0,
         orgasmBoost: state.orgasmMode ? state.orgasmBoost : 0,
         survivalOverdrive: isUncappedClimb() ? state.survivalOverdrive : 0
     });
@@ -1729,6 +1749,8 @@ function updateEngine() {
     if (!Number.isFinite(hr) || hr < 35) hr = min;
 
     const ceiling = workingCeiling(min, typedMax);
+    state.typedCeilingHr = ceiling.typedMaxHr;
+    state.decayApplied = ceiling.appliedDecay || 0;
     let max = ceiling.maxHr;
     const calibrationHeld = state.activeMode === 'calibrate' && Number.isFinite(state.calibrationProvisionalHr);
     if (calibrationHeld) max = state.calibrationProvisionalHr;
@@ -1809,13 +1831,30 @@ function updateEngine() {
     const ceilingBadge = document.getElementById('effectiveCeilingBadge');
     const ceilingLabel = document.getElementById('effectiveCeilingLabel');
     const ceilingText = document.getElementById('effectiveCeilingText');
-    if (ceilingLabel) {
-        const raised = (state.orgasmMode && ceiling.orgasmBoost > 0)
-            || (isUncappedClimb() && (state.survivalOverdrive || 0) > 0);
-        ceilingLabel.textContent = raised ? 'OVERDRIVE CEILING' : 'CEILING';
+    if (ceilingLabel && ceilingText) {
+        const unit = document.getElementById('effectiveCeilingUnit');
+        const forceOn = state.orgasmMode && ceiling.orgasmBoost > 0;
+        const survivalOn = !forceOn && isUncappedClimb() && (state.survivalOverdrive || 0) > 0;
+        if (forceOn) {
+            ceilingLabel.textContent = 'FORCE';
+            ceilingText.textContent = `+${ceiling.orgasmBoost}`;
+            if (unit) unit.textContent = '';
+        } else if (survivalOn) {
+            ceilingLabel.textContent = 'SURVIVAL';
+            ceilingText.textContent = `+${state.survivalOverdrive || 0}`;
+            if (unit) unit.textContent = '';
+        } else {
+            ceilingLabel.textContent = 'CEILING';
+            ceilingText.textContent = String(max);
+            if (unit) unit.textContent = ' BPM';
+        }
+        if (ceilingBadge) {
+            ceilingBadge.title = forceOn
+                ? `Force adds ${ceiling.orgasmBoost} BPM, one per second, up to ${ORGASM_BOOST_CAP}. Working ceiling ${max}.`
+                : 'The climax ceiling the engine is using right now, after every offset';
+        }
     }
-    if (ceilingText) ceilingText.textContent = max;
-    ceilingBadge?.classList.toggle('hidden', max === typedMax);
+    ceilingBadge?.classList.toggle('hidden', !((state.orgasmMode && ceiling.orgasmBoost > 0) || (isUncappedClimb() && (state.survivalOverdrive || 0) > 0) || max !== typedMax));
 
     const hrvNow = Date.now();
     const hrvSnapshot = refreshHrv(hrvNow);
@@ -2048,11 +2087,39 @@ function updateEngine() {
     if (strokerBar) strokerBar.style.width = `${sentPrimary}%`;
     if (prostateVal) prostateVal.textContent = `${secondary}%`;
     if (prostateBar) prostateBar.style.width = `${secondary}%`;
+    paintDriveReasons(approachEase);
     dispatchHardware(sentPrimary, secondary, result.strokeMinPercent, result.strokeMaxPercent);
     paintPlayerHud();
     renderLiveCalibration();
     paintClearFace();
     paintIntensityCreep();
+}
+
+function paintDriveReasons(approachEase) {
+    const liveOn = Boolean(liveCalibration.enabled);
+    const lift = (liveCalibration.hrLift?.single || 0) + (liveCalibration.hrLift?.dual || 0) + (liveCalibration.hrvLift || 0);
+    document.getElementById('liveEdgeBadge')?.classList.toggle('hidden', !liveOn);
+    const looseBadge = document.getElementById('loosenBadge');
+    if (looseBadge) {
+        looseBadge.classList.toggle('hidden', !(lift > 0));
+        const amount = document.getElementById('loosenAmountText');
+        if (amount) amount.textContent = String(Math.round(lift));
+    }
+    const el = document.getElementById('driveChips');
+    if (!el) return;
+    const running = state.sessionStatus === 'RUNNING';
+    const chips = activeDriveChips({
+        spike: running && !state.orgasmMode && approachEase < 0.999,
+        rider: running && !state.orgasmMode && (state.activeMode === 'edgerider' || state.teaseMode === 'edgerider'),
+        settle: state.settleSecondsLeft > 0,
+        resume: Boolean(state.resumeEdgeRecovery && Date.now() < (state.resumeEdgeHoldUntil || 0)),
+        hrv: Boolean(state.hrvAgreeHold || (state.hrvHolding && state.isEdged)),
+        crawl: running && Boolean(state.isEdged) && !state.orgasmMode && !state.stallGuardEngaged,
+        stall: Boolean(state.stallGuardEngaged)
+    });
+    const html = chips.map((chip) => `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-900/95 border border-slate-600 text-slate-200" title="${chip.title}">${chip.text}</span>`).join('');
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.classList.toggle('hidden', chips.length === 0);
 }
 
 // Physical stroke bounds to send to the toys. engine.js has ALREADY mapped
@@ -2138,6 +2205,8 @@ function routeTheHandy(primarySpeed, targetHandySpeed, range, force) {
 }
 
 function dispatchHardware(primarySpeed, secondarySpeed, strokeMin, strokeMax, force = false) {
+    const forceSend = Boolean(force || state.hardwareForce);
+    state.hardwareForce = false;
     if (isRemotePage) return;
 
     let targetHandySpeed = 0;
@@ -2173,7 +2242,7 @@ function dispatchHardware(primarySpeed, secondarySpeed, strokeMin, strokeMax, fo
         handyEnv = session;
     }
     if (handyPlan) handySession.lastHandyStroke = { min: handyPlan.min, max: handyPlan.max };
-    if (handyPlan) dispatchHandy(handyPlan.speed, handyPlan.min, handyPlan.max, force, handyEnv.min, handyEnv.max, advancedSettings.handyEndMargin);
+    if (handyPlan) dispatchHandy(handyPlan.speed, handyPlan.min, handyPlan.max, forceSend, handyEnv.min, handyEnv.max, advancedSettings.handyEndMargin);
     // Intiface linear axes run on their own per-leg timers; this call only
     // updates the planner inputs (and, with force, issues StopAllDevices).
     dispatchIntiface(primarySpeed, secondarySpeed, range.min, range.max, range.env.min, range.env.max, force);
@@ -2419,6 +2488,7 @@ function resetSessionCounters() {
     state.isEdged = false;
     state.resumeEdgePainted = false;
     state.orgasmBoost = 0;
+    state.decayUndo = 0;
     clearMicBoost(state);
     state.rampdownSecondsLeft = 45;
     state.warmupOriginSeconds = 0;
@@ -2928,7 +2998,14 @@ function refreshHrv(now = Date.now()) {
     const settings = liveThreshold === savedThreshold
         ? advancedSettings
         : { ...advancedSettings, hrvThresholdPercent: liveThreshold };
-    const snap = updateHrvState(hrvTracker, settings, { now, sessionRunning: running });
+    const minHr = state.effectiveMinHr;
+    const typed = Number.isFinite(state.typedCeilingHr) ? state.typedCeilingHr : state.effectiveMaxHr;
+    const hrNow = Number.isFinite(state.sensorHr) ? state.sensorHr : state.hrCurrent;
+    let hrScore = null;
+    if (Number.isFinite(hrNow) && Number.isFinite(minHr) && Number.isFinite(typed) && typed > minHr) {
+        hrScore = Math.max(0, (hrNow - minHr) / (typed - minHr));
+    }
+    const snap = updateHrvState(hrvTracker, settings, { now, sessionRunning: running, hrScore });
     hrvSnapshotCache = snap;
     paintHrv(snap);
     return snap;
@@ -3525,6 +3602,25 @@ function applyGreen() {
         syncTelemetry();
         return;
     }
+    if (decision.action === 'undo-decay') {
+        const step = Math.max(1, Number(advancedSettings.decayBpm) || 2);
+        state.decayUndo = (state.decayUndo || 0) + step;
+        if (state.isEdged) {
+            state.isEdged = false;
+            state.manualEdgeSlow = false;
+            state.resumeEdgeRecovery = false;
+            state.resumeEdgePainted = false;
+            state.falseEdgeHold = true;
+        }
+        const source = document.getElementById('edgeSourceText');
+        if (source) {
+            source.textContent = 'Decay line lifted.';
+            source.classList.remove('hidden');
+        }
+        updateEngine();
+        syncTelemetry();
+        return;
+    }
     if (decision.action === 'false-edge') {
         if (state.edges > 0) state.edges -= 1;
         state.falseEdges = (state.falseEdges || 0) + 1;
@@ -3667,9 +3763,17 @@ function toggleLiveCalibration(on) {
     if (change.changed) {
         if (liveCalibration.enabled) {
             if (change.logging && !sessionLogOptIn) ensureLiveLogging();
+            const decayWasOn = Boolean(advancedSettings.adaptiveDecay);
+            if (decayWasOn) {
+                advancedSettings.adaptiveDecay = false;
+                const decayBox = document.getElementById('adaptiveDecayToggle');
+                if (decayBox) decayBox.checked = false;
+                persistSettings();
+            }
             liveCalibrationMessage = change.loggingWasOn
                 ? 'Live Edge Calibration is on. Session logging was already on.'
                 : 'Live Edge Calibration turned session logging on.';
+            if (decayWasOn) liveCalibrationMessage += ' Ceiling decay is off.';
             captureSessionLog();
         } else {
             // Logging is left on: turning it off would erase a running session's log.
@@ -3915,19 +4019,9 @@ function renderLiveCalibration() {
         if (hrvNote.textContent !== text) hrvNote.textContent = text;
     }
 
-    let stateText;
-    if (state.activeMode === 'calibrate') {
-        stateText = 'Calibration is finding the first line. Live Edge turns on when that line locks, in this same session.';
-    } else if (c.ended) {
-        stateText = dirty
-            ? 'Session ended. Save these tuned thresholds for your next session, or keep your starting thresholds.'
-            : 'Session ended.';
-    } else if (!c.enabled) {
-        stateText = 'Off: the starting thresholds are in use. The values shown can still be saved.';
-    } else {
-        stateText = 'On: a pause you asked for tunes this session. A lost signal does not. Calibration uses those pauses to find the first line, then hands this session here.'
-            + (dirty ? ' Tuned thresholds apply only to this session until you save them.' : '');
-    }
+    let stateText = '';
+    if (c.ended && dirty) stateText = 'Session ended. Save or discard.';
+    else if (!c.enabled && dirty) stateText = 'Off. These numbers can still be saved.';
     set('liveCalibrationState', stateText);
     set('liveCalibrationResult', liveCalibrationMessage);
     set('liveCalibrationCount', String(c.presses));
@@ -3938,7 +4032,9 @@ function renderLiveCalibration() {
     const discardable = dirty || (c.ended && !c.enabled && (c.presses > 0 || Boolean(liveCalibrationMessage)));
     if (discard) {
         discard.disabled = !discardable;
-        discard.textContent = dirty ? 'Discard tuning' : 'Dismiss';
+        const label = dirty ? 'Discard tuning' : 'Dismiss';
+        discard.title = label;
+        discard.setAttribute('aria-label', label);
     }
     const ease = document.getElementById('liveCalibrationEaseInput');
     if (ease && document.activeElement !== ease) {
@@ -4601,7 +4697,7 @@ function performCameEarly() {
     // fall through into an accidental ending.
     if (state.orgasmPhase === 'push' && !climaxDriveDiffers(climaxDrive())) return;
     if (state.orgasmPhase === 'climax') {
-        leaveClimaxPhase(climaxDrive().climaxExit);
+        leaveClimaxPhase(climaxExitNow());
         syncTelemetry();
         updateEngine();
         return;
@@ -4693,7 +4789,14 @@ function setOrgasmMode(on, { voice = false, settle = false, count = false } = {}
     paintForceButton();
     if (state.orgasmPhase !== 'push' && state.orgasmPhase !== 'climax') renderCameEarlyButton();
     else paintClimaxButtons();
-    if (changed && !next && settle) beginSettle({ endsSession: false });
+    if (changed && !next && !settle) {
+        clearSettle();
+        state.hardwareForce = true;
+    }
+    if (changed && !next && settle) {
+        const started = beginSettle({ endsSession: false });
+        if (!started) state.hardwareForce = true;
+    }
     if (!changed || !voice) return;
     if (next) {
         cueVoice('forceOrgasm');
@@ -4713,12 +4816,15 @@ orgasmBtn?.addEventListener('click', () => {
     if (state.orgasmPhase === 'climax') return;
     if (!sessionIsLive()) return;
     if (state.orgasmPhase === 'push') {
-        const release = pushRelease(climaxDrive(), Date.now() - (state.orgasmArmedAt || 0));
+        const drive = climaxDrive();
+        drive.climaxExit = climaxExitNow();
+        const release = pushRelease(drive, Date.now() - (state.orgasmArmedAt || 0));
         if (release.count) countClimax();
         leaveClimaxPhase(release.exit);
     } else if (state.orgasmMode) {
         // Oracle, Edge Training, and a timer Climax already counted on the way in.
-        setOrgasmMode(false, { settle: true, voice: true });
+        // The exit on screen is the one that runs, including Drop.
+        leaveClimaxPhase(climaxExitNow());
     } else {
         state.orgasmPhase = 'push';
         state.orgasmArmedAt = Date.now();
@@ -6448,6 +6554,17 @@ function paintClimaxSettings() {
         confirmCameEarly.checked = advancedSettings.cameEarlyConfirm !== false;
     }
 }
+
+document.getElementById('climaxExitSelect')?.addEventListener('change', (e) => {
+    if (isRemoteViewer || isRemoteController) return;
+    const exit = e.target.value === 'drop' ? 'drop' : 'ease';
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { climaxExit: exit } });
+        return;
+    }
+    advancedSettings.climaxExit = exit;
+    persistSettings();
+});
 
 document.getElementById('climaxCustomToggle')?.addEventListener('change', () => {
     document.getElementById('climaxCustomFields')?.classList.toggle('hidden', document.getElementById('climaxCustomToggle')?.checked !== true);

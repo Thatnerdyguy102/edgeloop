@@ -1453,25 +1453,25 @@
                   </select>
                 </div>
               </div>
-              <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on. Save keeps the tuned numbers for next time.</p>
+              <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on, and turns ceiling decay off. The card shows this session's heart-rate line and HRV line, starting then current. Log downloads the session. Save keeps the tuned numbers for next time. Undo throws the tuning away.</p>
             </div>
           <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
-          <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-            <div id="liveCalibrationBody" class="hidden space-y-1 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-              <div class="hidden" aria-hidden="true">
-                <span id="liveCalibrationHrStart">--</span><span id="liveCalibrationHrNow">--</span>
-                <span id="liveCalibrationHrvStart">--</span><span id="liveCalibrationHrvNow">--</span>
-              </div>
-              <p id="liveCalibrationHrvNote" class="text-[9px] text-slate-500 leading-tight"></p>
-              <div class="flex justify-between gap-2"><span>Calibration presses</span><span id="liveCalibrationCount" class="font-mono text-slate-200">0</span></div>
-              <p id="liveCalibrationState" class="text-[9px] text-slate-400 leading-tight"></p>
-              <p id="liveCalibrationResult" class="text-[9px] text-amber-200 leading-tight" aria-live="polite"></p>
-              <label class="flex items-center justify-between gap-2" for="liveCalibrationEaseInput"><span>Ease intensity when no edge is visible (0-20)</span><input id="liveCalibrationEaseInput" type="number" min="0" max="20" step="1" value="5" class="w-14 bg-slate-950 border border-slate-700 rounded-lg py-0.5 font-mono text-center text-slate-200 outline-none"></label>
-              <div class="flex items-center justify-end gap-1.5 pt-1">
-                <button id="liveCalibrationDownloadBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Download log</button>
-                <button id="liveCalibrationDiscardBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-2 py-1 rounded-lg border border-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Discard tuning</button>
-                <button id="liveCalibrationSaveBtn" type="button" class="bg-teal-800 hover:bg-teal-700 text-teal-50 font-semibold px-2 py-1 rounded-lg border border-teal-700 cursor-pointer disabled:opacity-40 disabled:cursor-default" disabled>Save tuned as starting</button>
-              </div>
+          <div id="liveCalibrationPanel" class="hidden bg-slate-900 border border-slate-800 rounded-xl px-2 py-1">
+            <div id="liveCalibrationBody" class="hidden flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-400">
+              <span class="font-mono text-slate-200">HR <span id="liveCalibrationHrStart">--</span>→<span id="liveCalibrationHrNow">--</span></span>
+              <span class="font-mono text-slate-200">HRV <span id="liveCalibrationHrvStart">--</span>→<span id="liveCalibrationHrvNow">--</span></span>
+              <span>Presses <span id="liveCalibrationCount" class="font-mono text-slate-200">0</span></span>
+              <label class="flex items-center gap-1" for="liveCalibrationEaseInput" title="Ease intensity when no edge is visible, 0 to 20">Ease
+                <input id="liveCalibrationEaseInput" type="number" min="0" max="20" step="1" value="5" class="w-10 bg-slate-950 border border-slate-700 rounded px-0.5 py-0.5 font-mono text-center text-slate-200 outline-none">
+              </label>
+              <span id="liveCalibrationHrvNote" class="text-[9px] text-slate-500"></span>
+              <span class="ml-auto flex items-center gap-1">
+                <button id="liveCalibrationDownloadBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-0.5 rounded border border-slate-700 cursor-pointer text-[9px] disabled:opacity-40 disabled:cursor-default" disabled title="Download the session log" aria-label="Download log">Log</button>
+                <button id="liveCalibrationDiscardBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-1.5 py-0.5 rounded border border-slate-700 cursor-pointer text-[9px] disabled:opacity-40 disabled:cursor-default" disabled title="Discard tuning" aria-label="Discard tuning">Undo</button>
+                <button id="liveCalibrationSaveBtn" type="button" class="bg-teal-800 hover:bg-teal-700 text-teal-50 font-bold px-1.5 py-0.5 rounded border border-teal-700 cursor-pointer text-[9px] disabled:opacity-40 disabled:cursor-default" disabled title="Save tuned values as the starting line" aria-label="Save tuned values">Save</button>
+              </span>
+              <p id="liveCalibrationState" class="basis-full text-[9px] text-slate-500 leading-tight"></p>
+              <p id="liveCalibrationResult" class="basis-full text-[9px] text-amber-200 leading-tight" aria-live="polite"></p>
             </div>
           </div>
             <div id="readoutRow" class="flex items-end gap-x-1.5 sm:gap-x-3 min-w-0">
@@ -1509,7 +1509,7 @@
                 </span>
                 <span class="text-right leading-tight">
                   <span id="cameEarlyStatLabel" class="block text-[8px] sm:text-[9px] text-slate-500 uppercase font-semibold leading-tight">Came Early</span>
-                  <span id="cameEarlyCount" class="block text-sm sm:text-lg font-black text-amber-300 font-mono leading-none whitespace-nowrap">0</span>
+                  <span id="cameEarlyCount" class="block text-sm sm:text-lg font-black text-orange-400 font-mono leading-none whitespace-nowrap">0</span>
                 </span>
               </span>
             </div>
@@ -1527,12 +1527,15 @@
                 <span id="warmupBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300">WARM-UP: <span id="warmupRemainingText">5:00</span></span>
                 <span id="dualStimBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-700 text-purple-300">DUAL MAX 125</span>
                 <span id="decayBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-700 text-sky-300">DECAY: -<span id="decayAmountText">0</span> BPM</span>
+                <span id="liveEdgeBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-950/90 border border-teal-700 text-teal-300" title="Live Edge is on. Ceiling decay is off. The info mark explains the card.">LIVE EDGE</span>
+                <span id="loosenBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-emerald-300" title="False edges raised this session's line">LOOSENED +<span id="loosenAmountText">0</span></span>
                 <span id="learnBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300">LEARNED -<span id="learnAmountText">0</span> BPM</span>
-                <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-700 text-rose-300" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span> BPM</span>
+                <span id="effectiveCeilingBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-700 text-rose-300" title="The climax ceiling the engine is using right now, after every offset"><span id="effectiveCeilingLabel">CEILING</span> <span id="effectiveCeilingText">140</span><span id="effectiveCeilingUnit"> BPM</span></span>
                 <span id="edgeHoldBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-700 text-purple-300" title="Pulse relative to this percent of Climax HR is the pullback trigger">HOLD TO <span id="edgeHoldText">140</span></span>
                 <span id="micActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-emerald-300">MIC LISTEN</span>
                 <button id="micReenableBtn" type="button" class="pointer-events-auto hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-700 text-amber-300 hover:bg-amber-900 cursor-pointer" title="Browsers only grant the microphone after a tap">Tap to re-enable microphone</button>
             </div>
+            <div id="driveChips" class="absolute bottom-1 left-1.5 z-[1] flex max-w-[96%] flex-wrap gap-1 pointer-events-none"></div>
             <div class="absolute top-1 right-2 flex gap-2 text-[8px] font-bold pointer-events-none">
               <span class="text-rose-400">HR</span>
               <span class="text-fuchsia-400">HRV</span>
@@ -1680,7 +1683,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.31</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.32</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

@@ -52,6 +52,10 @@ export const state = {
     // Force Orgasm raises the WORKING ceiling by 1 BPM/s (capped) instead of
     // rewriting the typed Climax HR input; cleared by stop/reset.
     orgasmBoost: 0,
+    // BPM of ceiling decay given back by the green button this session.
+    decayUndo: 0,
+    // The next hardware dispatch must not be throttled. Cleared as it is sent.
+    hardwareForce: false,
     // What the toys were last sent when Force Orgasm was armed. The ramp
     // starts there. Null until the button is on.
     orgasmFromPrimary: null,

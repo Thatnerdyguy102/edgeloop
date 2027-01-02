@@ -145,6 +145,8 @@ export function createHrvTracker() {
         baselineMs: null,
         baselineLocked: false,
         baselineAdaptAt: null,
+        // The minute-one lock. Drift may not fall below 60% of this.
+        baselineAnchor: null,
         // signal latch
         pastSince: null,
         signal: false,
@@ -167,6 +169,7 @@ export function restartHrvBaseline(tracker) {
     tracker.baselineMs = null;
     tracker.baselineLocked = false;
     tracker.baselineAdaptAt = null;
+    tracker.baselineAnchor = null;
     tracker.pastSince = null;
     tracker.signal = false;
     tracker.agreeSince = null;
@@ -234,7 +237,7 @@ function median(values) {
 
 // Advance baseline and signal. Call on every engine tick.
 //   sessionRunning: baseline only collects while the session runs.
-export function updateHrvState(tracker, settings, { now = Date.now(), sessionRunning = false } = {}) {
+export function updateHrvState(tracker, settings, { now = Date.now(), sessionRunning = false, hrScore = null } = {}) {
     const cfg = readHrvSettings(settings);
     const { rmssd, diffs } = computeRmssd(tracker, now, cfg.windowSeconds);
     // Stale: no accepted RR for longer than the window means the number on
@@ -253,6 +256,7 @@ export function updateHrvState(tracker, settings, { now = Date.now(), sessionRun
                 tracker.baselineMs = median(tracker.baselineSamples);
                 tracker.baselineLocked = true;
                 tracker.baselineAdaptAt = now;
+                tracker.baselineAnchor = tracker.baselineMs;
             }
         }
     }
@@ -289,15 +293,26 @@ export function updateHrvState(tracker, settings, { now = Date.now(), sessionRun
     // a missing flag stays on, which is what older saves already did.
     const driftOn = settings.hrvBaselineDrift !== false;
     const driftMinutes = clampWhole(settings.hrvDriftMinutes, 1, 15, 3);
+    const resting = Number.isFinite(hrScore) && hrScore < 0.5;
+    const collapsed = tracker.baselineAnchor > 0 && tracker.baselineMs > 0
+        && tracker.baselineMs < tracker.baselineAnchor * 0.75;
+    const recover = collapsed && resting && rmssd !== null && rmssd > tracker.baselineMs;
+    if (recover && tracker.signal) {
+        tracker.signal = false;
+        tracker.pastSince = null;
+    }
     const calmEnough = tracker.baselineLocked && !(cfg.baselineMs > 0) && sessionRunning && rmssd !== null && fresh
-        && !tracker.signal && changePercent !== null && changePercent < cfg.thresholdPercent * 0.35;
+        && (!tracker.signal || recover) && changePercent !== null && (recover || changePercent < cfg.thresholdPercent * 0.35);
     if (driftOn && calmEnough) {
         const prev = tracker.baselineAdaptAt ?? now;
         const dt = Math.min(5000, Math.max(0, now - prev));
         tracker.baselineAdaptAt = now;
         if (dt > 0 && tracker.baselineMs > 0) {
-            const alpha = 1 - Math.exp(-dt / (driftMinutes * 60000));
-            tracker.baselineMs = tracker.baselineMs * (1 - alpha) + rmssd * alpha;
+            const minutes = recover ? 1 : driftMinutes;
+            const alpha = 1 - Math.exp(-dt / (minutes * 60000));
+            let next = tracker.baselineMs * (1 - alpha) + rmssd * alpha;
+            if (tracker.baselineAnchor > 0) next = Math.max(tracker.baselineAnchor * 0.6, next);
+            tracker.baselineMs = next;
         }
     } else if (tracker.baselineLocked) {
         tracker.baselineAdaptAt = now;

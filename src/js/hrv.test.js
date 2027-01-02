@@ -154,6 +154,48 @@ describe('baseline and signal', () => {
         assert.ok(Math.abs(dropped.snap.baselineMs - held) < 1, String(dropped.snap.baselineMs));
     });
 
+    it('does not let a calm stretch fall below 60% of the minute-one baseline', () => {
+        const tr = createHrvTracker();
+        const learned = run(tr, varied(30, 1000, 40), 0);
+        const anchor = learned.snap.baselineMs;
+        let t = learned.t;
+        let snap;
+        for (let i = 0; i < 80; i++) {
+            pushRrIntervals(tr, [1000 + (i % 2 ? 8 : -8)], t);
+            snap = updateHrvState(tr, settings, { now: t, sessionRunning: true });
+            t += 5000;
+        }
+        assert.ok(snap.baselineMs + 0.01 >= anchor * 0.6, `${snap.baselineMs} fell through ${anchor * 0.6}`);
+        assert.ok(snap.baselineMs < anchor, 'it still follows a calmer stretch down to that floor');
+    });
+
+    it('a collapsed baseline can climb back while resting, and a signal with no heart rate still freezes it', () => {
+        const tr = createHrvTracker();
+        const learned = run(tr, varied(30, 1000, 40), 0);
+        const anchor = learned.snap.baselineMs;
+        tr.baselineMs = anchor * 0.5;
+        tr.baselineAnchor = anchor;
+        tr.signal = true;
+        let t = learned.t;
+        let snap;
+        for (let i = 0; i < 30; i++) {
+            pushRrIntervals(tr, [1000 + (i % 2 ? 40 : -40)], t);
+            snap = updateHrvState(tr, settings, { now: t, sessionRunning: true, hrScore: 0.2 });
+            t += 5000;
+        }
+        assert.ok(snap.baselineMs > anchor * 0.5, `${snap.baselineMs} did not climb`);
+        assert.equal(snap.signal, false);
+        const frozen = snap.baselineMs;
+        tr.signal = true;
+        for (let i = 0; i < 40; i++) {
+            pushRrIntervals(tr, [1000 + (i % 2 ? 4 : -4)], t);
+            t += 1000;
+        }
+        const held = updateHrvState(tr, settings, { now: t, sessionRunning: true });
+        assert.equal(held.signal, true);
+        assert.ok(Math.abs(held.baselineMs - frozen) < 1, String(held.baselineMs));
+    });
+
     it('leaves the learned baseline put when drift is off', () => {
         const tr = createHrvTracker();
         const learned = run(tr, varied(30, 1000, 40), 0);

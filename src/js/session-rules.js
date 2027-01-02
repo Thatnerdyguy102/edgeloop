@@ -127,6 +127,7 @@ export function computeEffectiveCeiling({
     decayEdgeCount = 2,
     decayBpm = 2,
     decayFloor = 105,
+    decayUndo = 0,
     orgasmBoost = 0,
     survivalOverdrive = 0
 }) {
@@ -151,6 +152,8 @@ export function computeEffectiveCeiling({
         const every = Number.isFinite(decayEdgeCount) && decayEdgeCount > 0 ? decayEdgeCount : 2;
         const perDrop = Number.isFinite(decayBpm) && decayBpm > 0 ? decayBpm : 2;
         totalDecay = Math.floor(edges / every) * perDrop;
+        const undo = clamp(Number.isFinite(decayUndo) ? decayUndo : 0, 0, totalDecay);
+        totalDecay -= undo;
         if (totalDecay > 0) {
             const floor = Math.max(floorMax, Number.isFinite(decayFloor) ? decayFloor : 105);
             // The floor may STOP the decay but must never raise the ceiling.
@@ -184,6 +187,25 @@ export function computeEffectiveCeiling({
         decayFloored,
         orgasmBoost: boost
     };
+}
+
+// What is moving the toy right now, besides the pattern itself. Permanent
+// session changes (decay, a loosened line) stay on the chart as badges.
+// These are only present while they are actually in effect.
+export function activeDriveChips(flags = {}) {
+    const chips = [];
+    const add = (on, text, title) => { if (on) chips.push({ text, title }); };
+    add(flags.force, 'FORCE', 'Force is driving speed. The number on the chart is how many BPM it has added, one per second.');
+    add(flags.spike, 'SPIKE BRAKE', 'A fast climb is easing speed before an edge.');
+    add(flags.rider, 'EDGE RIDER', 'Edge Rider is setting the speed.');
+    add(flags.settle, 'SETTLE', 'Easing down to crawl or a stop, then the pattern.');
+    add(flags.resume, 'RESUME CRAWL', 'Resume is holding the slow edge for a few seconds.');
+    add(flags.hrv, 'HRV HOLD', 'Heart-rate variability is holding this edge.');
+    add(flags.crawl, 'CRAWL', 'At the ceiling. Speed is the crawl.');
+    add(flags.stall, 'STALL', 'The stall guard has paused the pattern.');
+    add(flags.live, 'LIVE EDGE', 'Live Edge is on for this session. Decay is off.');
+    add(flags.loosened, 'LOOSENED', 'False edges raised this session\'s line.');
+    return chips;
 }
 
 // Parse the Session Setup duration fields. Anything that is not a positive

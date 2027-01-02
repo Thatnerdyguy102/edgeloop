@@ -135,7 +135,8 @@ describe('the session wires the handoff', () => {
         assert.match(save[0], /ensureLiveLogging\(\)/);
         assert.match(save[0], /resumeEdgePainted/);
         assert.match(save[0], /beginSettle\(\{ endsSession: false/);
-        assert.match(app, /hands this session here\.'\s*\+/);
+        const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+        assert.match(html, /then Live Edge turns on/);
         assert.match(app, /!isUncappedClimb\(\) && climaxK > 0/);
     });
 

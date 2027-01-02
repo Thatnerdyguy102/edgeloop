@@ -7,6 +7,7 @@ import {
     SURVIVAL_BREACH_TICKS,
     sanitizeHrLimits,
     computeEffectiveCeiling,
+    activeDriveChips,
     parseSessionDuration,
     oracleTiming,
     rollOracleFate,
@@ -164,6 +165,35 @@ describe('computeEffectiveCeiling', () => {
         assert.equal(computeEffectiveCeiling({ ...base, orgasmBoost: 12 }).maxHr, 152);
         assert.equal(computeEffectiveCeiling({ ...base, orgasmBoost: 500 }).maxHr, 140 + ORGASM_BOOST_CAP);
         assert.equal(computeEffectiveCeiling({ ...base, orgasmBoost: -3 }).maxHr, 140);
+    });
+
+    it('a decay undo lifts the decay line without touching the typed ceiling', () => {
+        const decayed = computeEffectiveCeiling({
+            ...base,
+            adaptiveDecay: true,
+            edges: 4,
+            decayEdgeCount: 2,
+            decayBpm: 2,
+            decayFloor: 80
+        });
+        assert.equal(decayed.maxHr, 136);
+        const lifted = computeEffectiveCeiling({
+            ...base,
+            adaptiveDecay: true,
+            edges: 4,
+            decayEdgeCount: 2,
+            decayBpm: 2,
+            decayFloor: 80,
+            decayUndo: 2
+        });
+        assert.equal(lifted.maxHr, 138);
+        assert.equal(lifted.appliedDecay, 2);
+    });
+
+    it('names only the drivers that are on', () => {
+        const names = activeDriveChips({ spike: true, settle: true }).map((chip) => chip.text);
+        assert.deepEqual(names, ['SPIKE BRAKE', 'SETTLE']);
+        assert.equal(activeDriveChips({}).length, 0);
     });
 
     it('adds Survival overdrive on top of the typed max and caps it', () => {

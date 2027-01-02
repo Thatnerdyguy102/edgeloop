@@ -211,6 +211,17 @@ describe('handy driver', () => {
         assert.deepEqual(sent('/hamp/velocity').map((c) => c.body.velocity), [30]);
     });
 
+    it('sends a large slowdown immediately, and stops if that slowdown does not land', async () => {
+        await connectOk();
+        dispatchHandy(100, 0, 100, true, 0, 100);
+        await tick(5);
+        routes['PUT /hamp/velocity'] = jsonResponse(null, 500);
+        dispatchHandy(10, 0, 100, false, 0, 100);
+        await tick(20);
+        assert.ok(sent('/hamp/velocity').some((c) => c.body.velocity === 10));
+        assert.ok(sent('/hamp/stop').length >= 1);
+    });
+
     it('stops on zero speed and marks the device stopped only after confirmation', async () => {
         await connectOk();
         dispatchHandy(50, 0, 100, true, 0, 100);

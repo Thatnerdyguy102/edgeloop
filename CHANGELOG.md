@@ -4,6 +4,16 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.32
+
+- **Force shows how much it has added.** The chart says FORCE +N instead of a ceiling that ticks up one BPM a second. That number is the force offset, one per second, up to 60. Survival uses SURVIVAL +N the same way.
+- **Drop back into the pattern happens now.** The choice is saved when you change it, not only when you press Apply. Turning force off uses the choice on screen. Drop does not ease. A big slowdown is sent immediately. If that slower speed does not land, the toy is stopped instead of keeping the last full stroke.
+- **The chart names what is moving the toy.** Spike brake, Edge Rider, settle, resume crawl, HRV hold, crawl, and stall show while they are on. Decay stays a badge. Live Edge and a loosened line stay as badges too.
+- **The climax button is blue.** When Came Early becomes Climax, that button matches the climax count. The Came Early count is orange.
+- **Live Edge is one short row.** The explanation stays on the info mark. Log, Undo, and Save are small. Turning Live Edge on turns ceiling decay off.
+- **The learned HRV baseline cannot fall through 60% of the first minute.** A baseline that has already fallen can climb back while you are resting. A real drop, with no resting heart rate passed in, still holds the baseline.
+- **Clear is less eager to say No raise.** A reading has to be close to the typed line. If decay is the only reason it looks close, the tap lifts that decay line. A later tap, once a real edge is counted and you are still fine, is still a false edge.
+
 ## 1.1.4.33-fork.31
 
 - **Title buttons keep their words only when the row has room.** Guide, History, Setup, Player, and Share stay icons until the name and those words fit on one line with a gap. They no longer crowd the name for a little while and then drop the words. A phone still shows the icons.
