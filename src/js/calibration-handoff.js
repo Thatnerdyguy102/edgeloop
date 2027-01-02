@@ -12,6 +12,18 @@ export const CALIBRATION_ORGASM_OFFSET = 8;
 // can finish without Edged, and one accidental pause cannot.
 export const CALIBRATION_PAUSES_TO_LOCK = 2;
 
+// How far under the reading a proportional first line sits. The gap is the
+// reading minus the line already in use. Half of a pause gap, a bit more of
+// an orgasm gap, never less than 1 and never past the cap.
+export function calibrationMissOffset(reading, line, kind) {
+    const observed = Number(reading);
+    const current = Number(line);
+    const gap = Number.isFinite(observed) && Number.isFinite(current) ? Math.max(0, Math.round(observed) - Math.round(current)) : 0;
+    const cap = kind === 'orgasm' ? 12 : 8;
+    const fraction = kind === 'orgasm' ? 0.6 : 0.5;
+    return Math.max(1, Math.min(cap, Math.round(gap * fraction) || 1));
+}
+
 function restingFloor(minHr) {
     const min = Number.isFinite(Number(minHr)) ? Math.round(Number(minHr)) : 70;
     return min + MIN_CEILING_GAP;
@@ -29,10 +41,13 @@ export function calibrationHandoffDecision({
     hr,
     minHr,
     pauseCount = 0,
-    provisionalHr = null
+    provisionalHr = null,
+    proportional = false,
+    line = null
 } = {}) {
     const reading = calibrationReading(hr);
     const floor = restingFloor(minHr);
+    const threshold = Number.isFinite(Number(line)) ? Number(line) : reading;
     if (action === 'edge') {
         if (reading === null) return { effect: 'reject', reason: 'no-reading' };
         if (reading < floor) return { effect: 'reject', reason: 'too-close' };
@@ -41,20 +56,22 @@ export function calibrationHandoffDecision({
     if (action === 'orgasm') {
         if (reading === null) return { effect: 'reject', reason: 'no-reading' };
         if (reading < floor) return { effect: 'reject', reason: 'too-close' };
-        const line = underReading(reading, CALIBRATION_ORGASM_OFFSET, floor);
-        if (line === null) return { effect: 'reject', reason: 'no-reading' };
-        return { effect: 'lock', hr: line, reason: 'orgasm', countEdge: false, settle: true };
+        const offset = proportional ? calibrationMissOffset(reading, threshold, 'orgasm') : CALIBRATION_ORGASM_OFFSET;
+        const locked = underReading(reading, offset, floor);
+        if (locked === null) return { effect: 'reject', reason: 'no-reading' };
+        return { effect: 'lock', hr: locked, reason: 'orgasm', countEdge: false, settle: true };
     }
     if (action === 'pause') {
         if (reading === null) return { effect: 'ignore', reason: 'no-reading' };
         if (reading < floor) return { effect: 'ignore', reason: 'too-close' };
-        const adjusted = underReading(reading, CALIBRATION_PAUSE_OFFSET, floor);
+        const offset = proportional ? calibrationMissOffset(reading, threshold, 'pause') : CALIBRATION_PAUSE_OFFSET;
+        const adjusted = underReading(reading, offset, floor);
         if (adjusted === null) return { effect: 'ignore', reason: 'no-reading' };
         const nextCount = Math.max(0, Math.round(Number(pauseCount) || 0)) + 1;
         const prior = calibrationReading(provisionalHr);
-        const line = prior === null ? adjusted : Math.min(prior, adjusted);
+        const locked = prior === null ? adjusted : Math.min(prior, adjusted);
         if (nextCount >= CALIBRATION_PAUSES_TO_LOCK) {
-            return { effect: 'lock', hr: line, reason: 'pause', countEdge: true, settle: false, pauseCount: nextCount };
+            return { effect: 'lock', hr: locked, reason: 'pause', countEdge: true, settle: false, pauseCount: nextCount };
         }
         return { effect: 'hold', hr: adjusted, reason: 'pause', pauseCount: nextCount };
     }

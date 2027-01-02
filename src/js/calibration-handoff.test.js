@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
     calibrationHandoffDecision,
     calibrationHandoffMessage,
+    calibrationMissOffset,
     CALIBRATION_PAUSE_OFFSET,
     CALIBRATION_ORGASM_OFFSET
 } from './calibration-handoff.js';
@@ -83,6 +84,34 @@ describe('calibration hands off without fighting Live Edge', () => {
     });
 });
 
+describe('a proportional first line scales with the miss', () => {
+    it('a small pause moves less than a large one, and the large one stops at 8', () => {
+        const small = calibrationHandoffDecision({ action: 'pause', hr: 144, minHr, line: 140, proportional: true });
+        assert.equal(small.hr, 142);
+        assert.equal(calibrationMissOffset(144, 140, 'pause'), 2);
+        const large = calibrationHandoffDecision({ action: 'pause', hr: 180, minHr, line: 140, proportional: true });
+        assert.equal(large.hr, 172);
+        assert.equal(calibrationMissOffset(180, 140, 'pause'), 8);
+    });
+
+    it('a small orgasm moves less than a large one, and the large one stops at 12', () => {
+        const small = calibrationHandoffDecision({ action: 'orgasm', hr: 145, minHr, line: 140, proportional: true });
+        assert.equal(small.hr, 142);
+        assert.equal(small.settle, true);
+        const large = calibrationHandoffDecision({ action: 'orgasm', hr: 180, minHr, line: 140, proportional: true });
+        assert.equal(large.hr, 168);
+        assert.equal(calibrationMissOffset(180, 140, 'orgasm'), 12);
+    });
+
+    it('never moves by zero, and Edged still locks the exact reading', () => {
+        assert.equal(calibrationMissOffset(140, 140, 'pause'), 1);
+        assert.equal(calibrationMissOffset(130, 140, 'orgasm'), 1);
+        const edged = calibrationHandoffDecision({ action: 'edge', hr: 151.2, minHr, line: 140, proportional: true });
+        assert.equal(edged.hr, 151);
+        assert.equal(edged.reason, 'edge');
+    });
+});
+
 describe('the session wires the handoff', () => {
     const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
 
@@ -93,11 +122,11 @@ describe('the session wires the handoff', () => {
     });
 
     it('Edged, Pause, and Finished me all ask the handoff, and the lock does not end the session', () => {
-        assert.match(app, /action: 'edge'/);
-        assert.match(app, /action: 'pause'/);
-        assert.match(app, /action: 'orgasm'/);
-        assert.match(app, /finishHr\(\)/);
-        assert.match(app, /liveCalibrationHr\(\)/);
+        assert.match(app, /calibrationHandoffArgs\('edge', liveCalibrationHr\(\)\)/);
+        assert.match(app, /calibrationHandoffArgs\('pause', liveCalibrationHr\(\)\)/);
+        assert.match(app, /calibrationHandoffArgs\('orgasm', finishHr\(\)\)/);
+        assert.match(app, /proportional: advancedSettings\.proportionalCalibration === true/);
+        assert.match(app, /line: calibrationLineInUse\(\)/);
         const save = app.match(/function commitCalibrationReading[\s\S]*?function markCalibrationEdge/);
         assert.ok(save, 'calibration lock left the page');
         assert.equal(save[0].includes('confirm('), false);

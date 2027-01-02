@@ -230,6 +230,7 @@ export const SETTING_SANITIZERS = {
     envelopeMigrated: boolean('envelopeMigrated'),
     handyEndMargin: (value) => clampEndMargin(value),
     handyConnection: oneOf('handyConnection', ['auto', 'newer', 'legacy']),
+    proportionalCalibration: boolean('proportionalCalibration'),
 
     stallGuard: boolean('stallGuard'),
     stallGuardSeconds: (value) => clampStallGuardSeconds(value),

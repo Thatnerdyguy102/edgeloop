@@ -4289,16 +4289,28 @@ function applyCalibrationDecision(decision) {
     return decision;
 }
 
-function noteCalibrationPause() {
-    if (state.settleSecondsLeft > 0) return;
-    const decision = calibrationHandoffDecision({
-        action: 'pause',
-        hr: liveCalibrationHr(),
+function calibrationLineInUse() {
+    const held = calibrationReading(state.calibrationProvisionalHr);
+    if (held !== null) return held;
+    const limits = readHrLimits();
+    return state.calibrationPass === 'dual' ? limits.dualMaxHr : limits.maxHr;
+}
+
+function calibrationHandoffArgs(action, hr) {
+    return {
+        action,
+        hr,
         minHr: readHrLimits().minHr,
         pauseCount: state.calibrationPauseCount || 0,
-        provisionalHr: state.calibrationProvisionalHr
-    });
-    applyCalibrationDecision(decision);
+        provisionalHr: state.calibrationProvisionalHr,
+        proportional: advancedSettings.proportionalCalibration === true,
+        line: calibrationLineInUse()
+    };
+}
+
+function noteCalibrationPause() {
+    if (state.settleSecondsLeft > 0) return;
+    applyCalibrationDecision(calibrationHandoffArgs('pause', liveCalibrationHr()));
 }
 
 // A pause the wearer asked for. During Calibration it is a sample, and it
@@ -4317,14 +4329,7 @@ function markCalibrationEdge() {
         return false;
     }
     if (state.settleSecondsLeft > 0) return false;
-    const decision = calibrationHandoffDecision({
-        action: 'edge',
-        hr: liveCalibrationHr(),
-        minHr: readHrLimits().minHr,
-        pauseCount: state.calibrationPauseCount || 0,
-        provisionalHr: state.calibrationProvisionalHr
-    });
-    return applyCalibrationDecision(decision);
+    return applyCalibrationDecision(calibrationHandoffArgs('edge', liveCalibrationHr()));
 }
 
 function savePrimaryClimax(hr) {
@@ -4450,14 +4455,7 @@ function performCameEarly() {
             renderCalibration();
             return;
         }
-        const decision = calibrationHandoffDecision({
-            action: 'orgasm',
-            hr: finishHr(),
-            minHr: readHrLimits().minHr,
-            pauseCount: state.calibrationPauseCount || 0,
-            provisionalHr: state.calibrationProvisionalHr
-        });
-        applyCalibrationDecision(decision);
+        applyCalibrationDecision(calibrationHandoffArgs('orgasm', finishHr()));
         return;
     }
     if (state.activeMode === 'survival') {
@@ -5839,6 +5837,7 @@ function syncParamsUI() {
     if (autoResumeToggle) autoResumeToggle.checked = advancedSettings.hrAutoResume !== false;
 
     paintWarmup();
+    paintProportionalCalibration();
 
     const voiceToggle = document.getElementById('paramVoiceToggle');
     const micToggle = document.getElementById('paramMicToggle');
@@ -7020,8 +7019,8 @@ function paintHandyConnection() {
         cardText = 'Newer';
     } else if (status.active === 'v2') {
         text = pref === 'legacy'
-            ? 'Legacy, chosen by you. A range set with the buttons is replaced by the next pattern stroke.'
-            : 'Automatic chose Legacy. A range set with the buttons is replaced by the next pattern stroke.';
+            ? 'Legacy, chosen by you. Range and speed buttons are ignored. The power button still pauses.'
+            : 'Automatic chose Legacy. Range and speed buttons are ignored. The power button still pauses.';
         cardText = 'Legacy';
     } else if (pref === 'legacy') {
         text = 'Legacy, chosen by you.';
@@ -7069,6 +7068,30 @@ document.getElementById('handyConnAuto')?.addEventListener('click', () => { choo
 document.getElementById('handyConnNewer')?.addEventListener('click', () => { chooseHandyConnection('newer'); });
 document.getElementById('handyConnLegacy')?.addEventListener('click', () => { chooseHandyConnection('legacy'); });
 paintHandyConnection();
+
+function paintProportionalCalibration() {
+    const toggle = document.getElementById('proportionalCalibrationToggle');
+    if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.proportionalCalibration === true;
+}
+
+document.getElementById('proportionalCalibrationToggle')?.addEventListener('change', (e) => {
+    if (isRemoteViewer || isRemoteController) return;
+    const on = e.target.checked === true;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { proportionalCalibration: on } });
+        return;
+    }
+    advancedSettings.proportionalCalibration = on;
+    persistSettings();
+});
+document.getElementById('proportionalCalibrationInfoBtn')?.addEventListener('click', () => {
+    const info = document.getElementById('proportionalCalibrationInfo');
+    const btn = document.getElementById('proportionalCalibrationInfoBtn');
+    if (!info) return;
+    const open = info.classList.toggle('hidden') === false;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+paintProportionalCalibration();
 
 // A stroke read back from The Handy that differs from what EdgeLoop sent:
 // the wearer changed it with up/down. Move the session range limits by the
@@ -8459,6 +8482,7 @@ function paintRemoteSetup(setup) {
     paintClimaxSettings();
     paintCreepSettings();
     paintWarmup();
+    paintProportionalCalibration();
     paintSpeedWindow();
     loadHrvSettingsUi();
     renderHrvSettingsVisibility();

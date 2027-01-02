@@ -185,7 +185,7 @@ describe('Handy button read-back (HAMP)', () => {
         assert.equal(noticesSeen.filter((m) => /pattern stroke stays dynamic/.test(m)).length, 1);
     });
 
-    it('does not freeze the pattern stroke on the v2 fallback after a range button', async () => {
+    it('ignores range and speed buttons on the older connection, and the next pattern stroke still goes out', async () => {
         disconnectHandy();
         await tick(5);
         v3Available = false;
@@ -193,9 +193,14 @@ describe('Handy button read-back (HAMP)', () => {
         dispatchHandy(50, 5, 95, true, 0, 100, 5);
         await tick(30);
         device.min = 20; device.max = 70;
+        device.velocity = 65;
+        calls = [];
         await tick(550);
         await readDeviceButtons();
-        assert.equal(strokeReports.length, 1);
+        assert.equal(strokeReports.length, 0);
+        assert.equal(speedReports.length, 0);
+        assert.equal(sent('/slide', 'GET').length, 0);
+        assert.equal(sent('/hamp/velocity', 'GET').length, 0);
         calls = [];
         dispatchHandy(50, 30, 60, true, 15, 75, 5);
         await tick(20);

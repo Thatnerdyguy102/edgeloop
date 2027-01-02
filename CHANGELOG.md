@@ -4,6 +4,11 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.27
+
+- **The older Handy connection ignores range and speed buttons.** Up, down, left, and right are used only on the newer connection, where the next pattern stroke does not replace them. On Legacy, and when Automatic has to use the older connection, those buttons do nothing. The power button still pauses and resumes.
+- **The first calibration line can follow the size of the miss.** Miss size sits beside Calibrate, and it is off. Off, a pause still sits 4 under the reading and Finished me still sits 8 under. On, a small miss moves that first line less and a large miss moves it more, up to 8 for a pause and 12 for Finished me. Edged still locks the exact heart rate. Live Edge is unchanged.
+
 ## 1.1.4.33-fork.26
 
 - **The Handy connection can be chosen.** Open The Handy and pick Automatic, Newer, or Legacy. Automatic tries the newer connection on firmware 4. Newer keeps the range buttons and the pattern as separate strokes, so a range you set is not replaced by the next pattern stroke. Legacy is the older connection, and the next pattern stroke does replace that range. The device card says which one is in use.

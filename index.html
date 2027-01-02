@@ -269,6 +269,9 @@
     #liveCalibrationInfo {
       grid-column: 1 / -1;
     }
+    #proportionalCalibrationInfo {
+      grid-column: 1 / -1;
+    }
     /* On a phone the role sits under the name so the icons share the row.
        Wider than that, it sits to the right of the name. */
     @media (max-width: 639px) {
@@ -1344,6 +1347,16 @@
                   <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
                 </div>
               </div>
+              <div class="hr-tile" id="proportionalCalibrationTile">
+                <span class="hr-tile-label">Miss size</span>
+                <div class="hr-tile-control">
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input id="proportionalCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Scale the first calibration line by the size of the miss">
+                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-rose-700 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
+                  </label>
+                  <button type="button" id="proportionalCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="proportionalCalibrationInfo" title="First-line miss size">i</button>
+                </div>
+              </div>
               <div class="hr-tile hrv-detail-tile hidden" id="hrvWindowTile">
                 <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
                 <div class="hr-tile-control">
@@ -1371,6 +1384,7 @@
                 </div>
               </div>
               <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on. Save keeps the tuned numbers for next time.</p>
+              <p id="proportionalCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">Off, the first line stays 4 under a pause and 8 under Finished me. On, a small miss moves that first line less and a large miss moves it more, up to 8 for a pause and 12 for Finished me. Edged still locks the exact heart rate. Live Edge is unchanged.</p>
             </div>
           <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
           <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
@@ -1589,7 +1603,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.26</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.27</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1684,7 +1698,7 @@
           </div>
           <p id="handyConnectionStatus" class="text-[10px] text-slate-400 leading-snug">Automatic. The choice is made when the Handy connects.</p>
           <p id="handyConnectionError" class="hidden text-[10px] text-rose-300 leading-snug"></p>
-          <p id="handyConnectionInfo" class="hidden text-[9px] text-slate-400 leading-snug">Automatic tries the newer connection on firmware 4. Newer keeps the up and down range and the pattern as two separate strokes, so a range you set is not replaced by the next pattern stroke. Legacy is the older connection. The pattern stays dynamic, but the next pattern stroke replaces a range set with the buttons. Choose Newer to try again when Automatic could not use it. Firmware 3 cannot use Newer. Update the firmware, or choose Automatic or Legacy.</p>
+          <p id="handyConnectionInfo" class="hidden text-[9px] text-slate-400 leading-snug">Automatic tries the newer connection on firmware 4. Newer keeps the up and down range and the left and right speed, so a change you make is not replaced by the next pattern stroke. Legacy is the older connection. Range and speed buttons are ignored there. The power button still pauses and resumes. Choose Newer to try again when Automatic could not use it. Firmware 3 cannot use Newer. Update the firmware, or choose Automatic or Legacy.</p>
         </div>
 
         <!-- Handy Stimulation Role & Speed Cap -->

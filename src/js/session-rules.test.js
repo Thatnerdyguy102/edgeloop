@@ -436,8 +436,7 @@ describe('survival climb', () => {
         assert.ok(handler, 'Finished me has no handler on the Came Early button');
         assert.match(handler[0], /activeMode === 'calibrate'/);
         assert.match(handler[0], /activeMode === 'survival'/);
-        assert.match(handler[0], /action: 'orgasm'/);
-        assert.match(handler[0], /finishHr\(\)/);
+        assert.match(handler[0], /calibrationHandoffArgs\('orgasm', finishHr\(\)\)/);
         const calibrateBranch = handler[0].split("activeMode === 'survival'")[0];
         assert.equal(calibrateBranch.includes('suggestedMaxHrOffset'), false);
         assert.match(handler[0], /isRemotePage/);
@@ -451,7 +450,7 @@ describe('survival climb', () => {
         const mark = src.match(/function markCalibrationEdge[\s\S]*?function savePrimaryClimax/);
         assert.ok(mark, 'Edged has no calibration path');
         assert.match(mark[0], /liveCalibrationHr\(\)/);
-        assert.match(mark[0], /action: 'edge'/);
+        assert.match(mark[0], /calibrationHandoffArgs\('edge', liveCalibrationHr\(\)\)/);
         assert.equal(mark[0].includes('finishHr'), false);
         assert.equal(mark[0].includes('suggestedMaxHrOffset'), false);
     });

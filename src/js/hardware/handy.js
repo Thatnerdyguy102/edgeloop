@@ -122,10 +122,9 @@ let buttonChangeAdoptedAt = 0;
 //               HAMP-specific stroke, PUT /hamp/stroke, a 0-1 fraction of
 //               that window. The two never overwrite each other.
 //   'v2'      - API v3 is not available: the v2 PUT /slide carries the
-//               pattern stroke as before, so the pattern stays dynamic. The
-//               device then has one stroke setting, so a range set with the
-//               buttons is replaced by the next pattern stroke. Reported,
-//               never hidden by freezing the pattern.
+//               pattern stroke as before, so the pattern stays dynamic. That
+//               one stroke is replaced by the next pattern send, so range and
+//               speed buttons are not adopted. The power button still pauses.
 let strokeControl = 'unknown';
 // How this connection was asked to choose. 'auto' probes. 'newer' insists on
 // the v3 split. 'legacy' stays on the v2 pattern stroke. Survives a reconnect.
@@ -913,7 +912,7 @@ function useV2Stroke(reason) {
     logHandy({ kind: 'stroke-control', control: 'v2', reason });
     if (!strokeFallbackNotified) {
         strokeFallbackNotified = true;
-        callHandler('onNotice', `The newer Handy connection is not available for stroke control (${reason}). The pattern stroke stays dynamic, but this Handy connection has one stroke setting, so a range set with the up/down buttons is replaced by the next pattern stroke.`);
+        callHandler('onNotice', `The newer Handy connection is not available for stroke control (${reason}). The pattern stroke stays dynamic. Range and speed buttons are ignored on this connection, because it has one stroke setting. The power button still pauses and resumes.`);
     }
     reportStrokeControl();
 }
@@ -1147,37 +1146,12 @@ export async function readDeviceButtons() {
                 remember(globalHistory, { min: dev.min, max: dev.max });
                 buttonChangeAdoptedAt = Date.now();
             }
-        } else if (strokeControl !== 'v3' && slideSendInFlight === 0 && handyLastStrokeSent.min >= 0 && !slideRounded && now - lastSlideSendAt > READ_SETTLE_MS) {
-            // Compare with what had been sent when the read STARTED. A new
-            // stroke sent while the read waited must not be compared with a
-            // reply that describes the stroke before it.
-            const seq = slideSeq;
-            const sent = { ...handyLastStrokeSent };
-            let body = null;
-            try { body = await handyRequest('/slide', { key, countFailure: false }); } catch (e) { body = null; }
-            const dev = parseSlideRead(body);
-            const stable = seq === slideSeq && slideSendInFlight === 0;
-            if (dev && handyConnected && handyKey === key && handyIsHampRunning && sent.min >= 0 && stable
-                && (Math.abs(dev.min - sent.min) > READ_TOLERANCE || Math.abs(dev.max - sent.max) > READ_TOLERANCE)
-                && !matchesRecentSlide(dev)) {
-                logHandy({ kind: 'stroke-readback', device: { min: dev.min, max: dev.max }, sent });
-                if (typeof handlers.onDeviceStroke === 'function') {
-                    try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
-                }
-                // v2 fallback: the session range moves by the same amount
-                // and the next pattern stroke goes out placed in it, so the
-                // pattern stays dynamic. Taking the button range as the last
-                // sent one keeps a later read of it from being adopted twice.
-                adopted = true;
-                handyLastStrokeSent = { min: dev.min, max: dev.max };
-                remember(slideHistory, { min: dev.min, max: dev.max });
-                buttonChangeAdoptedAt = Date.now();
-            } else if (dev && !stable) {
-                logHandy({ kind: 'stroke-readback-skipped', reason: 'stroke sent while reading', device: dev });
-            }
         }
         const now2 = Date.now();
-        if (handyLastVelocitySent > 0 && !velocityCheckInFlight) {
+        // Legacy has one stroke, so a range or speed left on the device is
+        // replaced by the next pattern send. Those buttons are not adopted.
+        // Pause still comes from the power button below.
+        if (strokeControl === 'v3' && handyLastVelocitySent > 0 && !velocityCheckInFlight) {
             const seq = velocitySeq;
             const sentBefore = handyLastVelocitySent;
             let body = null;

@@ -246,6 +246,10 @@ export const advancedSettings = {
     // Which Handy connection to use. auto probes. newer insists on the v3
     // split. legacy stays on the older single stroke.
     handyConnection: 'auto',
+    // Off: Calibration's first line stays 4 under a pause and 8 under an
+    // orgasm. On: that first step scales with how far the reading missed
+    // the line already in use. Live Edge is a separate correction.
+    proportionalCalibration: false,
     stallGuard: true,
     stallGuardSeconds: 20,
     stallPauseSeconds: 8,
