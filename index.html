@@ -322,12 +322,10 @@
       #appTagline { display: none; }
       #brandTitle { flex-direction: column; align-items: flex-start; }
     }
-    /* Phone stays icon-only. From the width where Local Host sits beside
-       the name, the words come back. A tight row wraps instead of crushing. */
+    /* Words stay hidden until the row can hold them beside the name
+       with a gap. The page adds header-labels when that is true. */
     .header-label { display: none; white-space: nowrap; }
-    @media (min-width: 640px) {
-      .header-label { display: inline; }
-    }
+    #appHeader.header-labels .header-label { display: inline; }
     #sessionStats { min-width: 0; flex: 1 1 auto; }
     #sessionStats > span { min-width: min-content; }
     @media (max-width: 639px) {
@@ -1682,7 +1680,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.30</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.31</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>

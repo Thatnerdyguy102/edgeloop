@@ -4,6 +4,10 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.31
+
+- **Title buttons keep their words only when the row has room.** Guide, History, Setup, Player, and Share stay icons until the name and those words fit on one line with a gap. They no longer crowd the name for a little while and then drop the words. A phone still shows the icons.
+
 ## 1.1.4.33-fork.30
 
 - **VR layout stays the same page, only larger.** The info marks stay circles instead of tall pills. The on/off switches grow with the cards. The intensity slider keeps its green, amber, and rose, and 50% Gentle, 100% Balanced, and 150% Intense stay under it.

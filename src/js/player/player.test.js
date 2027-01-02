@@ -500,6 +500,8 @@ describe('player markup', () => {
         assert.ok(html.indexOf('id="deviceBar"') < html.indexOf('id="sessionTimer"'), 'the clock is not in the title bar');
         assert.match(html, /id="headerTools" class="[^"]*\bml-auto\b/);
         assert.doesNotMatch(html, /#headerTools\s*\{[^}]*flex-basis:\s*100%/);
+        assert.match(html, /#appHeader\.header-labels \.header-label \{ display: inline; \}/);
+        assert.match(app, /function applyHeaderLabels/);
         assert.match(html, /id="brandTitle"[\s\S]*?<\/h1>\s*<span id="roleIndicator"/);
         assert.match(html, /@media \(max-width: 639px\) \{[\s\S]*?#brandTitle \{[^}]*flex-direction:\s*column/);
         assert.match(html, /id="readoutRow"[\s\S]*id="hrDisplay"[\s\S]*id="sessionTimer"[\s\S]*id="edgeCount"[\s\S]*id="cameEarlyCount"/);

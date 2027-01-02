@@ -398,6 +398,39 @@ function setRemoteRoleStatus(suffix) {
     remoteRoleSuffix = suffix || '';
     const role = document.getElementById('roleIndicator');
     if (role) role.textContent = suffix ? `${remoteRoleLabel} · ${suffix}` : remoteRoleLabel;
+    applyHeaderLabels();
+}
+
+// Title buttons keep their words only while the name and the buttons fit
+// on one row with a gap. Narrower than that, they are icons, before the
+// words can sit on the name.
+function applyHeaderLabels() {
+    const header = document.getElementById('appHeader');
+    const tools = document.getElementById('headerTools');
+    const brand = header && header.firstElementChild;
+    if (!header || !tools || !brand) return;
+    const probe = tools.cloneNode(true);
+    probe.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    probe.querySelectorAll('.header-label').forEach((el) => {
+        el.style.display = 'inline';
+    });
+    probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;width:max-content;flex-wrap:nowrap;';
+    header.appendChild(probe);
+    const need = probe.getBoundingClientRect().width;
+    probe.remove();
+    const gap = parseFloat(getComputedStyle(header).columnGap) || 0;
+    const slack = 20;
+    const available = header.clientWidth - brand.getBoundingClientRect().width - gap - slack;
+    header.classList.toggle('header-labels', need <= available + 0.5);
+}
+
+if (document.getElementById('appHeader')) {
+    applyHeaderLabels();
+    const headerFit = new ResizeObserver(() => applyHeaderLabels());
+    headerFit.observe(document.getElementById('appHeader'));
+    const headerBrand = document.getElementById('appHeader').firstElementChild;
+    if (headerBrand) headerFit.observe(headerBrand);
+    document.fonts?.ready?.then(() => applyHeaderLabels());
 }
 
 if (isRemotePage) {
