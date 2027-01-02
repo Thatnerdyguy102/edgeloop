@@ -15,7 +15,7 @@ const SETTING_KEYS = Object.freeze([
     'durationMode', 'durationFixedMinutes', 'durationMinMinutes', 'durationMaxMinutes',
     'endgameType', 'gammaCurve', 'warmupMinutes', 'warmupEnabled', 'orgasmSettleSeconds',
     'edgeStrokeDepth', 'cadenceBreathing', 'milkingWave',
-    'handyHwMin', 'handyHwMax', 'handyEndMargin', 'handyConnection', 'proportionalCalibration',
+    'handyHwMin', 'handyHwMax', 'handyEndMargin', 'handyConnection', 'proportionalCalibration', 'spikeBrake',
     'stallGuard', 'stallGuardSeconds', 'stallPauseSeconds', 'ceilingBehaviour', 'crawlPercent', 'edgeHoldPercent',
     'trainHoldSeconds', 'trainEdges', 'calibrationPrimaryHr',
     'hrStaleSeconds', 'hrAutoResume',

@@ -980,6 +980,16 @@
               </p>
             </button>
 
+            <button type="button" data-mode="edgerider" class="mode-card text-left p-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition cursor-pointer flex flex-col justify-between">
+              <div class="font-bold text-[11px] text-slate-200 flex justify-between items-center gap-1">
+                <span>Edge Rider</span>
+                <span class="flex items-center gap-1">
+                  <span class="mode-check hidden text-rose-500">●</span>
+                </span>
+              </div>
+              <p class="text-[9px] text-amber-300/90 mt-0.5 leading-snug">Experimental. Stays just under the line for a long edge.</p>
+            </button>
+
             <button type="button" data-mode="milker" class="mode-card text-left p-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition cursor-pointer flex flex-col justify-between">
               <div class="font-bold text-[11px] text-slate-200 flex justify-between items-center gap-1">
                 <span>Prostate Milker</span>
@@ -1347,16 +1357,6 @@
                   <button type="button" id="liveCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="liveCalibrationInfo" title="What Live Edge Calibration does">i</button>
                 </div>
               </div>
-              <div class="hr-tile" id="proportionalCalibrationTile">
-                <span class="hr-tile-label">Miss size</span>
-                <div class="hr-tile-control">
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input id="proportionalCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Scale the first calibration line by the size of the miss">
-                    <span class="relative block w-8 h-4 bg-slate-800 rounded-full peer-checked:bg-rose-700 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-full"></span>
-                  </label>
-                  <button type="button" id="proportionalCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="proportionalCalibrationInfo" title="First-line miss size">i</button>
-                </div>
-              </div>
               <div class="hr-tile hrv-detail-tile hidden" id="hrvWindowTile">
                 <label for="hrvWindowSecondsInput" class="hr-tile-label">HRV window</label>
                 <div class="hr-tile-control">
@@ -1384,7 +1384,6 @@
                 </div>
               </div>
               <p id="liveCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">A pause you asked for tunes this session: the pause button, the Handy power button, or the video pause. Resume does not, and a lost signal does not. During Calibration those pauses find the first line, then Live Edge turns on. Turning it on turns session logging on. Save keeps the tuned numbers for next time.</p>
-              <p id="proportionalCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug text-left">Off, the first line stays 4 under a pause and 8 under Finished me. On, a small miss moves that first line less and a large miss moves it more, up to 8 for a pause and 12 for Finished me. Edged still locks the exact heart rate. Live Edge is unchanged.</p>
             </div>
           <!-- Live Edge Calibration (src/js/app.js renderLiveCalibration). Off by default. -->
           <div id="liveCalibrationPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-1.5">
@@ -1499,7 +1498,7 @@
               <span>100% Balanced</span>
               <span>150% Intense</span>
             </div>
-            <p id="intensityCreepInfo" class="hidden text-[9px] text-slate-400 leading-snug">Off unless you turn it on. While a session is running and clear of an edge, the step is added on top of the intensity you set. Those numbers are percentage points on this 50% to 150% scale, not a fraction of the current value. The extra never pushes play past 150%. The slider stays where you put it. A pause or an edge removes the extra first. Moving the slider, Clear's raise, or the Handy left and right clears it.</p>
+            <p id="intensityCreepInfo" class="hidden text-[9px] text-slate-400 leading-snug">Off unless you turn it on. While a session is running and clear of an edge, the step is added on top of the intensity you set. Those numbers are percentage points on this 50% to 150% scale, not a fraction of the current value. The extra never pushes play past 150%. The slider stays where you put it. A pause or an edge removes the extra first. Moving the slider, Clear's raise, or the Handy left and right clears it. Stop within pauses new steps when heart rate or HRV is that close to the edge. The extra already added stays.</p>
             <div id="intensityCreepFields" class="hidden flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400">
               <label class="flex items-center gap-1" for="intensityCreepSecondsInput">Every
                 <input id="intensityCreepSecondsInput" type="number" min="15" max="180" value="45" class="w-12 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
@@ -1512,6 +1511,14 @@
               <label class="flex items-center gap-1" for="intensityCreepCapInput">cap +
                 <input id="intensityCreepCapInput" type="number" min="1" max="40" value="15" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
                 %
+              </label>
+              <label class="flex items-center gap-1" for="creepStopNearToggle">
+                <input id="creepStopNearToggle" type="checkbox" class="accent-amber-500" aria-label="Stop creeping near the edge">
+                Stop within
+              </label>
+              <label class="flex items-center gap-1" for="creepStopPercentInput">
+                <input id="creepStopPercentInput" type="number" min="5" max="40" value="15" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-0.5 font-mono text-center text-slate-200 outline-none focus:border-amber-500">
+                % of the edge
               </label>
             </div>
             <div id="handySessionPanel" class="hidden flex items-center justify-end gap-2 text-[10px] text-slate-400">
@@ -1603,7 +1610,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.27</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.28</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -1989,7 +1996,7 @@
       <!-- Session Setup: Guards stay the safeties. Buttons is Force, climax, and Came Early. -->
       <div id="modalBodyParams" class="space-y-3 hidden">
         <div class="flex bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-bold">
-          <button id="paramsTabGuardsBtn" class="flex-1 py-1.5 rounded-md bg-purple-600 text-white transition cursor-pointer">Guards</button>
+          <button id="paramsTabGuardsBtn" class="flex-1 py-1.5 rounded-md bg-purple-600 text-white transition cursor-pointer">Guards & logics</button>
           <button id="paramsTabButtonsBtn" class="flex-1 py-1.5 rounded-md text-slate-400 hover:text-white transition cursor-pointer">Buttons</button>
           <button id="paramsTabAudioBtn" class="flex-1 py-1.5 rounded-md text-slate-400 hover:text-white transition cursor-pointer">Audio</button>
           <button id="paramsTabBackupBtn" class="flex-1 py-1.5 rounded-md text-slate-400 hover:text-white transition cursor-pointer">Backup</button>
@@ -2159,7 +2166,7 @@
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">How long the toys take to come down after a climax when the Buttons tab exit is Ease down. They land on Crawl or Full Stop, above. 0 cuts immediately. Drop back into the pattern does not use this.</p>
             <p class="text-[9px] text-slate-400 leading-snug">
-              What the strokers do once your pulse crosses the pullback percent of Climax HR below. <strong>Full Stop</strong> parks the primary at 0%; <strong>Crawl</strong> keeps the crawl speed you set so the edge stays alive. This applies in every mode that teases you down, including every Edge Training and Oracle state you reach while on the mark (the training hold and its recover alike). It does not govern <strong>Survival Mode</strong> or <strong>Calibration</strong>, where the speed keeps climbing and each edge raises the mark itself, so the toys never park and the run does not end when you cross your old max, <strong>Finisher</strong>, which pushes while you are under the heart rate you set and holds there instead of sitting at full speed, or <strong>Ruin &amp; Leak</strong>, which keeps stroking through the edge and then, after about 12 seconds on the mark, cuts the primary dead for 18 seconds whichever you picked. Force Orgasm overrides both.
+              What the strokers do once your pulse crosses the pullback percent of Climax HR below. <strong>Full Stop</strong> parks the primary at 0%; <strong>Crawl</strong> keeps the crawl speed you set so the edge stays alive. This applies in every mode that teases you down, including every Edge Training and Oracle state you reach while on the mark (the training hold and its recover alike). It does not govern <strong>Survival Mode</strong> or <strong>Calibration</strong>, where the speed keeps climbing and each edge raises the mark itself, so the toys never park and the run does not end when you cross your old max, <strong>Finisher</strong>, which pushes while you are under the heart rate you set and holds there instead of sitting at full speed, <strong>Edge Rider</strong>, which aims just under that heart rate and eases if you go over, or <strong>Ruin &amp; Leak</strong>, which keeps stroking through the edge and then, after about 12 seconds on the mark, cuts the primary dead for 18 seconds whichever you picked. Force Orgasm overrides both.
             </p>
           </div>
 
@@ -2241,6 +2248,35 @@
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">Shows when this window is not in front, because keys and toy updates can go to the other window. The warning sits on top and leaves the page usable. Don't show this again turns this off. Turn it back on here.</p>
           </div>
+
+          <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+            <div class="flex justify-between items-center gap-2">
+              <label for="spikeBrakeToggle" class="text-xs font-bold text-slate-200">Spike brake</label>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="spikeBrakeToggle" type="checkbox" checked class="sr-only peer" aria-label="Ease speed when heart rate is climbing fast">
+                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">On. A fast rise toward the line eases speed before an edge is counted. When the climb levels off, that ease lets go. Turn it off to leave the speed to the play style. Edge Rider still watches the climb on its own.</p>
+          </div>
+
+          <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+            <div class="flex justify-between items-center gap-2">
+              <label for="proportionalCalibrationToggle" class="text-xs font-bold text-slate-200">Miss size</label>
+              <span class="flex items-center gap-2 shrink-0">
+                <button type="button" id="proportionalCalibrationInfoBtn" class="w-4 h-4 rounded-full border border-slate-600 text-[9px] font-bold text-slate-300 leading-none cursor-pointer" aria-expanded="false" aria-controls="proportionalCalibrationInfo" title="First-line miss size">i</button>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="proportionalCalibrationToggle" type="checkbox" class="sr-only peer" aria-label="Scale the first calibration line by the size of the miss">
+                  <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-rose-700"></div>
+                </label>
+              </span>
+            </div>
+            <p id="proportionalCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug">Off, the first line stays 4 under a pause and 8 under Finished me. On, a small miss moves that first line less and a large miss moves it more, up to 8 for a pause and 12 for Finished me. Edged still locks the exact heart rate. Live Edge is unchanged.</p>
+            <p class="text-[9px] text-slate-400 leading-snug">Off unless you turn it on. This is only the first calibration line. It is not Live Edge.</p>
+          </div>
+
+          <p class="text-[9px] text-slate-500 leading-snug">Calibration ignores creep and ceiling decay, so the climb is the device. The spike brake stays as you set it. Live Edge stays off until a calibration lock turns it on. Decay and Live Edge are not a good pair. Creep with Live Edge or Edge Rider keeps adding up to the line unless Stop within is on.</p>
+          <p id="logicMixNote" class="hidden text-[9px] text-amber-300/90 leading-snug"></p>
 
           <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
             <div class="flex justify-between items-center">

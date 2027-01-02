@@ -9,12 +9,17 @@
 import { normalizeEnvelope } from './hardware/handy-protocol.js';
 import { combineEdge } from './hrv.js';
 import { teaseFrame, warmupShape, placeStroke, orgasmFrame } from './patterns.js';
+import { edgeRiderFrame } from './edge-rider.js';
 import { scriptAllowance, scriptSecondary, sanitizeScriptSettings, MAX_REJOIN_SECONDS } from './player/script-governor.js';
 
-export const TEASE_MODES = ['classic', 'finisher', 'milker', 'shortener', 'headplay', 'ultimate', 'bratty', 'ruin'];
+export const TEASE_MODES = ['classic', 'finisher', 'edgerider', 'milker', 'shortener', 'headplay', 'ultimate', 'bratty', 'ruin'];
 export const GAME_MODES = ['oracle', 'survival', 'edgetrain', 'calibrate'];
 
 export function resolveTeaseMode(strokeMode, activeMode) {
+    // Edge Rider owns its stroke only while it is the running mode. A game
+    // that borrowed the name would fall through the tease patterns.
+    if (activeMode === 'edgerider') return 'classic';
+    if (strokeMode === 'edgerider') return 'classic';
     if (TEASE_MODES.includes(strokeMode)) return strokeMode;
     if (TEASE_MODES.includes(activeMode)) return activeMode;
     return 'classic';
@@ -23,6 +28,7 @@ export function resolveTeaseMode(strokeMode, activeMode) {
 export const ENGINE_MODES = [
     'classic',
     'finisher',
+    'edgerider',
     'milker',
     'shortener',
     'headplay',
@@ -156,7 +162,7 @@ export function resolveEngineMode(mode) {
 // which is a no-op at full depth.
 export function micBoostReachesMotors(activeMode, { edgeStrokeDepth = 100 } = {}) {
     const mode = resolveEngineMode(activeMode);
-    if (mode === 'oracle' || mode === 'edgetrain' || mode === 'finisher') return false;
+    if (mode === 'oracle' || mode === 'edgetrain' || mode === 'finisher' || mode === 'edgerider') return false;
     if (isUncappedClimb(mode)) return clamp(finiteOr(Number(edgeStrokeDepth), 100), 0, 100) < 100;
     return true;
 }
@@ -276,6 +282,12 @@ export function calculateEngineOutputs({
     crawlSpeed = CRAWL_PERCENT,
     edgeHoldPercent = DEFAULT_EDGE_HOLD_PERCENT,
     approachEase = 1,
+    // Edge Rider's own climb watch. The global spike brake is approachEase.
+    // These stay available when that brake is off.
+    riderHrRate = 0,
+    riderHrvRate = 0,
+    riderHrvScore = 0,
+    riderUnderSeconds = 0,
     ruinHoldSeconds = 0,
     strokeMode,
     oracleState = 'IDLE',
@@ -524,7 +536,26 @@ export function calculateEngineOutputs({
     strokeMinPercent = stroke.strokeMin;
     strokeMaxPercent = stroke.strokeMax;
 
-    if (stallGuardEngaged && !orgasmMode && sessionStatus === 'RUNNING') {
+    const riding = sessionStatus === 'RUNNING' && (
+        mode === 'edgerider'
+        || (mode === 'calibrate' && calibrationHeld && strokeMode === 'edgerider')
+    );
+    if (riding) {
+        const rider = edgeRiderFrame({
+            sensor: sensorRawProgress,
+            overBpm: Math.max(0, edgeSource - triggerHr),
+            hrRate: riderHrRate,
+            hrvRate: riderHrvRate,
+            hrvScore: riderHrvScore,
+            underSeconds: riderUnderSeconds
+        });
+        primaryPercent = rider.primary;
+        secondaryPercent = rider.secondary;
+        strokeMinPercent = rider.strokeMin;
+        strokeMaxPercent = rider.strokeMax;
+    }
+
+    if (stallGuardEngaged && !orgasmMode && sessionStatus === 'RUNNING' && !riding) {
         primaryPercent = 0;
     }
 
@@ -547,7 +578,7 @@ export function calculateEngineOutputs({
     // Optional stored stroke-depth contraction. Default depth is the full
     // window, so this is a no-op until a backup carries a smaller value.
     // It reads the boosted curve, so a louder room can only shorten travel.
-    if (depthContractAmount > 0) {
+    if (depthContractAmount > 0 && !riding) {
         const cut = progress * depthContractAmount;
         strokeMaxPercent = Math.max(strokeMinPercent, Math.round(strokeMaxPercent - cut));
     }

@@ -19,7 +19,8 @@ const CALIBRATION_PATTERN_NOTES = {
     ultimate: 'Ultimate Milker chops the stroker near the edge and leans on the other toy. Fine if both toys are on. A poor read of a primary-only line.',
     bratty: 'Bratty Tease does not park at the ceiling, so a held line will not slow the way Full Stop or Crawl say.',
     ruin: 'Ruin keeps a strong stroke through the edge. Its long stop does not run during Calibration.',
-    finisher: 'Finisher ignores Full Stop and Crawl and holds its own speed once a line is held.'
+    finisher: 'Finisher ignores Full Stop and Crawl and holds its own speed once a line is held.',
+    edgerider: 'Edge Rider ignores Full Stop and Crawl and holds its own speed once a line is held.'
 };
 
 export function calibrationPatternNote(mode) {

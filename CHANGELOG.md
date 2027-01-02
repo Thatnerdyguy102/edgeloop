@@ -4,6 +4,13 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.28
+
+- **Edge Rider is a new play style, and it is marked experimental.** It tries to hold you just under the heart rate you set, for a long edge, instead of racing to the next one. A fast climb eases the speed. A long spell well under the line adds a little push, and that push is capped. That push is not intensity creep. Over the line it backs off and shortens the stroke. Crawl, Full Stop, and the stall guard do not replace it. Room noise does not speed it up. The other play styles are unchanged when this one is not selected.
+- **The spike brake is on, under Guards & logics.** A fast rise toward the line eases speed before an edge is counted. When the climb levels off, that ease lets go. Turn it off there if you do not want it. Edge Rider still watches the climb on its own.
+- **Creep can stop near the edge.** Off unless you turn it on, next to the other creep numbers. Stop within pauses new steps when heart rate or HRV is that percent away from the edge. The extra already added stays until a pause or an edge clears it. Calibration does not use creep, and it does not use ceiling decay. The spike brake stays as you set it.
+- **Miss size moved to Guards & logics.** It is still off unless you turn it on. Live Edge, Calibrate, and the creep switch stay on the main page.
+
 ## 1.1.4.33-fork.27
 
 - **The older Handy connection ignores range and speed buttons.** Up, down, left, and right are used only on the newer connection, where the next pattern stroke does not replace them. On Legacy, and when Automatic has to use the older connection, those buttons do nothing. The power button still pauses and resumes.

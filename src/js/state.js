@@ -44,6 +44,9 @@ export const state = {
     // toward the next step.
     intensityCreepExtra: 0,
     intensityCreepWait: 0,
+    // Seconds Edge Rider has spent well under its band. Not saved.
+    edgeRiderUnderSeconds: 0,
+    edgeRiderUnderAt: 0,
     // The action the host says Clear will take, so a remote label matches.
     remoteClearAction: '',
     // Force Orgasm raises the WORKING ceiling by 1 BPM/s (capped) instead of
@@ -229,6 +232,8 @@ export const advancedSettings = {
     intensityCreepSeconds: 45,
     intensityCreepStep: 2,
     intensityCreepCap: 15,
+    creepStopNear: false,
+    creepStopPercent: 15,
     edgeStrokeDepth: 100,
     cadenceBreathing: true,
     milkingWave: true,
@@ -250,6 +255,9 @@ export const advancedSettings = {
     // orgasm. On: that first step scales with how far the reading missed
     // the line already in use. Live Edge is a separate correction.
     proportionalCalibration: false,
+    // On: a fast climb toward the line eases speed before the edge is counted.
+    // Missing on an older save stays on, which is what the app already did.
+    spikeBrake: true,
     stallGuard: true,
     stallGuardSeconds: 20,
     stallPauseSeconds: 8,

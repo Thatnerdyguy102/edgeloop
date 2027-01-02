@@ -219,6 +219,8 @@ export const SETTING_SANITIZERS = {
     intensityCreepSeconds: wholeNumber('intensityCreepSeconds', 15, 180),
     intensityCreepStep: wholeNumber('intensityCreepStep', 1, 10),
     intensityCreepCap: wholeNumber('intensityCreepCap', 1, 40),
+    creepStopNear: boolean('creepStopNear'),
+    creepStopPercent: wholeNumber('creepStopPercent', 5, 40),
     cadenceBreathing: boolean('cadenceBreathing'),
     milkingWave: boolean('milkingWave'),
 
@@ -231,6 +233,7 @@ export const SETTING_SANITIZERS = {
     handyEndMargin: (value) => clampEndMargin(value),
     handyConnection: oneOf('handyConnection', ['auto', 'newer', 'legacy']),
     proportionalCalibration: boolean('proportionalCalibration'),
+    spikeBrake: boolean('spikeBrake'),
 
     stallGuard: boolean('stallGuard'),
     stallGuardSeconds: (value) => clampStallGuardSeconds(value),

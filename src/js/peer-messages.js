@@ -36,7 +36,8 @@ export const PARTNER_SETTING_KEYS = Object.freeze([
     'forceSpeed', 'forceStroke', 'forceAdvanced', 'forceSpeedPercent', 'forceStrokeMin', 'forceStrokeMax',
     'climaxCustom', 'climaxSpeed', 'climaxStroke', 'climaxAdvanced', 'climaxSpeedPercent', 'climaxStrokeMin', 'climaxStrokeMax',
     'climaxExit', 'cameEarlyMirrors', 'cameEarlyConfirm', 'orgasmSettleSeconds',
-    'intensityCreep', 'intensityCreepSeconds', 'intensityCreepStep', 'intensityCreepCap'
+    'intensityCreep', 'intensityCreepSeconds', 'intensityCreepStep', 'intensityCreepCap',
+    'creepStopNear', 'creepStopPercent'
 ]);
 
 // Internal or host-owned. A remote page never writes these. Calibration's

@@ -8,6 +8,9 @@ export const CREEP_STEP_MAX = 10;
 export const CREEP_CAP_MIN = 1;
 export const CREEP_CAP_MAX = 40;
 
+export const CREEP_STOP_MIN = 5;
+export const CREEP_STOP_MAX = 40;
+
 function whole(value, min, max, fallback) {
     const n = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
     if (!Number.isFinite(n)) return fallback;
@@ -19,7 +22,9 @@ export function creepSettings(src = {}) {
         intensityCreep: src.intensityCreep === true,
         intensityCreepSeconds: whole(src.intensityCreepSeconds, CREEP_EVERY_MIN, CREEP_EVERY_MAX, 45),
         intensityCreepStep: whole(src.intensityCreepStep, CREEP_STEP_MIN, CREEP_STEP_MAX, 2),
-        intensityCreepCap: whole(src.intensityCreepCap, CREEP_CAP_MIN, CREEP_CAP_MAX, 15)
+        intensityCreepCap: whole(src.intensityCreepCap, CREEP_CAP_MIN, CREEP_CAP_MAX, 15),
+        creepStopNear: src.creepStopNear === true,
+        creepStopPercent: whole(src.creepStopPercent, CREEP_STOP_MIN, CREEP_STOP_MAX, 15)
     };
 }
 
@@ -41,4 +46,13 @@ export function playingIntensity(base, extra) {
     const b = Math.max(0, Math.min(100, Math.round(Number(base) || 0)));
     const e = Math.max(0, Math.round(Number(extra) || 0));
     return Math.max(0, Math.min(100, b + e));
+}
+
+// Freeze new steps when heart rate or HRV is within this percent of the edge.
+// The extra already added stays. Off leaves creep on the clock, as before.
+export function creepFrozen({ creepStopNear = false, creepStopPercent = 15, hrScore = 0, hrvScore = 0 } = {}) {
+    if (creepStopNear !== true) return false;
+    const pct = whole(creepStopPercent, CREEP_STOP_MIN, CREEP_STOP_MAX, 15);
+    const line = 1 - (pct / 100);
+    return (Number(hrScore) || 0) >= line || (Number(hrvScore) || 0) >= line;
 }

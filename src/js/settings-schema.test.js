@@ -130,6 +130,7 @@ describe('the bounds are the ones the controls carry', () => {
             intensityCreepSecondsInput: ['intensityCreepSeconds', 15, 180],
             intensityCreepStepInput: ['intensityCreepStep', 1, 10],
             intensityCreepCapInput: ['intensityCreepCap', 1, 40],
+            creepStopPercentInput: ['creepStopPercent', 5, 40],
             decayEdgeCountInput: ['decayEdgeCount', 1, 10],
             decayBpmInput: ['decayBpm', 1, 5],
             decayFloorInput: ['decayFloor', 80, 130]

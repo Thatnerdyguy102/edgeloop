@@ -44,7 +44,7 @@ const running = {
 describe('engine modes', () => {
     it('lists every cockpit mode', () => {
         assert.deepEqual(ENGINE_MODES, [
-            'classic', 'finisher', 'milker', 'shortener', 'headplay', 'ultimate', 'bratty', 'ruin', 'oracle', 'survival', 'edgetrain', 'calibrate', 'script'
+            'classic', 'finisher', 'edgerider', 'milker', 'shortener', 'headplay', 'ultimate', 'bratty', 'ruin', 'oracle', 'survival', 'edgetrain', 'calibrate', 'script'
         ]);
     });
 
@@ -1774,6 +1774,45 @@ describe('Survival Mode and Ruin & Leak are the documented exceptions to the cei
         }
     });
 
+    it('Edge Rider holds under the line and ignores Crawl, Full Stop, and the stall guard', () => {
+        const sample = (hr, extra = {}) => calculateEngineOutputs({
+            ...running,
+            activeMode: 'edgerider',
+            hr,
+            edgeHr: hr,
+            isEdged: hr >= 140,
+            sessionSeconds: 30,
+            ...extra
+        });
+        const far = sample(90);
+        const near = sample(130);
+        const onStop = sample(140, { ceilingBehaviour: 'stop' });
+        const onCrawl = sample(140, { ceilingBehaviour: 'crawl' });
+        const stalled = sample(140, { ceilingBehaviour: 'crawl', stallGuardEngaged: true });
+        assert.ok(far.primaryPercent > near.primaryPercent, `${far.primaryPercent} should push harder than ${near.primaryPercent}`);
+        assert.ok(onStop.primaryPercent > CRAWL_PERCENT, `held at ${onStop.primaryPercent}`);
+        assert.ok(onStop.primaryPercent < 70, `sat at ${onStop.primaryPercent}`);
+        assert.equal(onStop.primaryPercent, onCrawl.primaryPercent);
+        assert.equal(stalled.primaryPercent, onStop.primaryPercent);
+        const over = sample(146);
+        assert.ok(over.primaryPercent < onStop.primaryPercent);
+        assert.ok(over.strokeMaxPercent < onStop.strokeMaxPercent);
+        const quiet = sample(120);
+        const loud = calculateEngineOutputs({
+            ...running,
+            activeMode: 'edgerider',
+            hr: 128,
+            edgeHr: 120,
+            sessionSeconds: 30
+        });
+        assert.equal(loud.primaryPercent, quiet.primaryPercent);
+        assert.equal(loud.strokeMaxPercent, quiet.strokeMaxPercent);
+        const pushed = sample(100, { riderUnderSeconds: 30 });
+        const plain = sample(100, { riderUnderSeconds: 0 });
+        assert.ok(pushed.primaryPercent > plain.primaryPercent);
+        assert.ok(pushed.primaryPercent - plain.primaryPercent <= 18);
+    });
+
     it('the Guards text, both mode cards and the README name BOTH exceptions', () => {
         const read = (name) => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
         const guards = read('index.html');
@@ -1826,6 +1865,10 @@ describe('Survival Mode and Ruin & Leak are the documented exceptions to the cei
             assert.doesNotMatch(match[0], /stays at full speed/);
         }
         assert.ok(
+            /Edge Rider/.test(guards),
+            'the Guards text must name Edge Rider'
+        );
+        assert.ok(
             /At the ceiling/.test(ruinDetail[1]),
             `the Ruin & Leak detail must say the rule does not govern it either: ${ruinDetail[1]}`
         );
@@ -1838,6 +1881,7 @@ describe('the MIC badge only promises a push that reaches a motor', () => {
             assert.equal(micBoostReachesMotors(mode), true, `${mode} teases down on the boosted pulse`);
         }
         assert.equal(micBoostReachesMotors('finisher'), false, 'finisher follows the measured pulse');
+        assert.equal(micBoostReachesMotors('edgerider'), false, 'edge rider follows the measured pulse');
         assert.equal(micBoostReachesMotors('oracle'), false);
         assert.equal(micBoostReachesMotors('edgetrain'), false);
         // Survival's speeds run off its own clock; the boost can only shorten
@@ -1864,7 +1908,8 @@ describe('the MIC badge only promises a push that reaches a motor', () => {
             { activeMode: 'edgetrain', trainingState: 'recover' },
             { activeMode: 'survival' },
             { activeMode: 'calibrate' },
-            { activeMode: 'finisher' }
+            { activeMode: 'finisher' },
+            { activeMode: 'edgerider' }
         ];
         let checked = 0;
         for (const probe of probes) {

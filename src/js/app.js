@@ -124,7 +124,7 @@ import {
     policyFor,
     pushRelease
 } from './climax-drive.js';
-import { creepSettings, creepLimit, nextCreepExtra, playingIntensity } from './intensity-creep.js';
+import { creepSettings, creepLimit, nextCreepExtra, playingIntensity, creepFrozen } from './intensity-creep.js';
 import { nextRetryDelayMs } from './device-retry.js';
 import {
     connectIntifaceServer,
@@ -959,7 +959,9 @@ function clearIntensityCreep() {
 }
 
 function engineIntensity() {
-    return playingIntensity(currentIntensity(handySession), state.intensityCreepExtra);
+    // Calibration is a climb. The extra would move the line it is trying to find.
+    const extra = state.activeMode === 'calibrate' ? 0 : state.intensityCreepExtra;
+    return playingIntensity(currentIntensity(handySession), extra);
 }
 
 function tickIntensityCreep() {
@@ -974,6 +976,14 @@ function tickIntensityCreep() {
         return;
     }
     if (state.sessionStatus !== 'RUNNING' || state.isEdged || state.orgasmMode || state.settleSecondsLeft > 0) return;
+    if (state.activeMode === 'calibrate') {
+        if (state.intensityCreepExtra || state.intensityCreepWait) {
+            clearIntensityCreep();
+            updateEngine();
+            syncTelemetry();
+        }
+        return;
+    }
     const limit = creepLimit(currentIntensity(handySession), cfg.intensityCreepCap);
     if ((state.intensityCreepExtra || 0) > limit) {
         state.intensityCreepExtra = limit;
@@ -981,6 +991,16 @@ function tickIntensityCreep() {
         paintIntensityCreep();
         updateEngine();
         syncTelemetry();
+        return;
+    }
+    const near = creepApproachScores();
+    if (creepFrozen({
+        creepStopNear: cfg.creepStopNear,
+        creepStopPercent: cfg.creepStopPercent,
+        hrScore: near.hrScore,
+        hrvScore: near.hrvScore
+    })) {
+        if (state.intensityCreepWait) state.intensityCreepWait = 0;
         return;
     }
     state.intensityCreepWait = (state.intensityCreepWait || 0) + 1;
@@ -1022,7 +1042,11 @@ function paintCreepSettings() {
     write('intensityCreepSecondsInput', cfg.intensityCreepSeconds);
     write('intensityCreepStepInput', cfg.intensityCreepStep);
     write('intensityCreepCapInput', cfg.intensityCreepCap);
+    const stop = document.getElementById('creepStopNearToggle');
+    if (stop && document.activeElement !== stop) stop.checked = cfg.creepStopNear;
+    write('creepStopPercentInput', cfg.creepStopPercent);
     paintIntensityCreep();
+    paintLogicMix();
 }
 
 function applyCreepForm() {
@@ -1031,7 +1055,9 @@ function applyCreepForm() {
         intensityCreep: document.getElementById('intensityCreepToggle')?.checked === true,
         intensityCreepSeconds: document.getElementById('intensityCreepSecondsInput')?.value,
         intensityCreepStep: document.getElementById('intensityCreepStepInput')?.value,
-        intensityCreepCap: document.getElementById('intensityCreepCapInput')?.value
+        intensityCreepCap: document.getElementById('intensityCreepCapInput')?.value,
+        creepStopNear: document.getElementById('creepStopNearToggle')?.checked === true,
+        creepStopPercent: document.getElementById('creepStopPercentInput')?.value
     });
     document.getElementById('intensityCreepFields')?.classList.toggle('hidden', !next.intensityCreep);
     if (isRemoteMirror || isRemoteController) {
@@ -1281,9 +1307,10 @@ intensitySlider?.addEventListener('input', (e) => {
 });
 
 document.getElementById('intensityCreepToggle')?.addEventListener('change', applyCreepForm);
-['intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput'].forEach((id) => {
+['intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput', 'creepStopPercentInput'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', applyCreepForm);
 });
+document.getElementById('creepStopNearToggle')?.addEventListener('change', applyCreepForm);
 
 function paintSpeedWindow() {
     const slow = document.getElementById('speedSlowestInput');
@@ -1811,6 +1838,10 @@ function updateEngine() {
         crawlSpeed: clampCrawlPercent(advancedSettings.crawlPercent),
         edgeHoldPercent: advancedSettings.edgeHoldPercent,
         approachEase,
+        riderHrRate: lastApproachSample.hrRate,
+        riderHrvRate: lastApproachSample.hrvRate,
+        riderHrvScore: lastApproachSample.hrvScore,
+        riderUnderSeconds: noteEdgeRiderUnder(hrvNow),
         ruinHoldSeconds: state.ruinHoldSeconds,
         oracleState: state.oracleState,
         survivalSpeedFloor: state.survivalSpeedFloor,
@@ -2457,7 +2488,7 @@ function tickSessionGuardsAndGames() {
     const crawlAtCeiling = advancedSettings.ceilingBehaviour !== 'stop';
     const guardArmed = Boolean(advancedSettings.stallGuard) && crawlAtCeiling && !state.orgasmMode
         && state.activeMode !== 'oracle' && !isUncappedClimb() && state.activeMode !== 'edgetrain'
-        && state.activeMode !== 'finisher' && state.activeMode !== 'script';
+        && state.activeMode !== 'finisher' && state.activeMode !== 'edgerider' && state.activeMode !== 'script';
     const guard = tickStallGuard(
         { holdSeconds: state.edgeStallSeconds, pauseSeconds: state.stallPauseElapsed, engaged: state.stallGuardEngaged },
         {
@@ -2786,6 +2817,19 @@ setInterval(() => {
 const hrvTracker = createHrvTracker();
 let hrvSnapshotCache = null;
 let approachMark = null;
+let lastApproachSample = { hrRate: 0, hrvRate: 0, hrScore: 0, hrvScore: 0 };
+
+function creepApproachScores() {
+    const min = state.effectiveMinHr;
+    const max = state.effectiveMaxHr;
+    const hr = Number.isFinite(state.sensorHr) ? state.sensorHr : state.hrCurrent;
+    const span = Math.max(1, (Number(max) || 0) - (Number(min) || 0));
+    const hrScore = Number.isFinite(hr) && Number.isFinite(min) ? Math.max(0, (hr - min) / span) : 0;
+    const snap = hrvSnapshotCache;
+    const hrvScore = snap && snap.usable && Number.isFinite(snap.changePercent)
+        ? Math.max(0, snap.changePercent / Math.max(1, snap.config.thresholdPercent)) : 0;
+    return { hrScore, hrvScore };
+}
 
 function sessionApproachEase(sensorHr, minHr, maxHr, snap, now) {
     const span = Math.max(1, maxHr - minHr);
@@ -2802,7 +2846,35 @@ function sessionApproachEase(sensorHr, minHr, maxHr, snap, now) {
         }
     }
     approachMark = { t: now, hrScore, hrvScore };
-    return approachMultiplier({ hrScore, hrvScore, hrRate, hrvRate, atEdge: state.isEdged });
+    lastApproachSample = { hrRate, hrvRate, hrScore, hrvScore };
+    const ease = approachMultiplier({ hrScore, hrvScore, hrRate, hrvRate, atEdge: state.isEdged });
+    if (advancedSettings.spikeBrake === false) return 1;
+    return ease;
+}
+
+function noteEdgeRiderUnder(now) {
+    const riding = state.sessionStatus === 'RUNNING' && (
+        state.activeMode === 'edgerider'
+        || (state.activeMode === 'calibrate' && Number.isFinite(state.calibrationProvisionalHr) && state.teaseMode === 'edgerider')
+    );
+    if (!riding) {
+        state.edgeRiderUnderSeconds = 0;
+        state.edgeRiderUnderAt = 0;
+        return 0;
+    }
+    const closeness = Number(lastApproachSample.hrScore) || 0;
+    const prev = state.edgeRiderUnderAt || 0;
+    state.edgeRiderUnderAt = now;
+    if (!prev) return 0;
+    let dt = (now - prev) / 1000;
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    dt = Math.min(2, dt);
+    if (closeness >= 0.85) {
+        state.edgeRiderUnderSeconds = 0;
+        return 0;
+    }
+    state.edgeRiderUnderSeconds = Math.min(60, (state.edgeRiderUnderSeconds || 0) + dt);
+    return state.edgeRiderUnderSeconds;
 }
 
 function refreshHrv(now = Date.now()) {
@@ -3562,6 +3634,7 @@ function toggleLiveCalibration(on) {
     updateEngine();
     syncTelemetry();
     renderLiveCalibration();
+    paintLogicMix();
 }
 
 function markLiveEdge(source = 'screen') {
@@ -4628,6 +4701,7 @@ const modeCards = document.querySelectorAll('.mode-card');
 const MODE_DETAILS = {
     classic: 'Speed starts high and ramps down as your pulse climbs toward the heart rate you set. Strokes stay the full length. Close to that heart rate, it sometimes stops for a beat and then picks back up. Crawl or Full Stop still decides the ceiling.',
     finisher: 'Works to hold you at the heart rate you set. Under that number the stroke pushes. As your pulse arrives it eases off, and on the mark it holds instead of sitting at full speed. "At the ceiling" does not replace that hold. Room noise does not speed it up: the climb follows the pulse the sensor measured.',
+    edgerider: 'Experimental. Holds you just under the heart rate you set for as long as it can. A fast climb eases the speed. A long spell well under the line adds a little push, and that push is capped. It is not intensity creep. Over the line it backs off and shortens the stroke. "At the ceiling" does not replace that. Room noise does not speed it up.',
     shortener: 'Full strokes until your pulse is close to the heart rate you set, then the stroke shortens to the base. It stays quicker than Simple Ramp. The secondary channel stays low.',
     headplay: 'Full strokes until your pulse is close to the heart rate you set, then the stroke climbs toward the head. Speed eases off with your pulse, and the stroke opens back up when your pulse drops.',
     ultimate: 'The pattern changes with your pulse: long and steady, then long-slow against short-fast. Close to the heart rate you set, it runs a long fast stretch, stops for a beat, then climbs back up. The internal toy stays with you through the climb.',
@@ -4646,6 +4720,7 @@ const MODE_DETAILS = {
 const MODE_NAMES = {
     classic: 'Simple Ramp',
     finisher: 'Finisher',
+    edgerider: 'Edge Rider',
     milker: 'Prostate Milker',
     shortener: 'Glans Protector',
     headplay: 'Head Play',
@@ -4706,6 +4781,7 @@ function renderModeDetail() {
     const choosingStyle = document.getElementById('playStyleDrawer') && !document.getElementById('playStyleDrawer').classList.contains('hidden');
     const choosingEnding = document.getElementById('endgameDrawer') && !document.getElementById('endgameDrawer').classList.contains('hidden');
     document.getElementById('playStyleDetail')?.classList.toggle('hidden', Boolean(choosingStyle));
+    paintLogicMix();
     const extra = state.gameMode === 'nnn' || state.gameMode === 'edgetrain';
     document.getElementById('endgameDetail')?.classList.toggle('hidden', Boolean(choosingEnding) || extra);
     document.getElementById('endgameExtra')?.classList.toggle('hidden', Boolean(choosingEnding));
@@ -5826,6 +5902,8 @@ function syncParamsUI() {
         if (trainEdges) trainEdges.placeholder = '--';
     }
     if (decayToggle) decayToggle.checked = Boolean(advancedSettings.adaptiveDecay);
+    const spikeToggle = document.getElementById('spikeBrakeToggle');
+    if (spikeToggle && document.activeElement !== spikeToggle) spikeToggle.checked = advancedSettings.spikeBrake !== false;
     if (decayCount) decayCount.value = advancedSettings.decayEdgeCount || 2;
     if (decayBpm) decayBpm.value = advancedSettings.decayBpm || 2;
     if (decayFloor) decayFloor.value = advancedSettings.decayFloor || 105;
@@ -5859,6 +5937,7 @@ function syncParamsUI() {
     populateVoiceSelect();
     renderVoiceCueEditor();
     paintIdlePrompt();
+    paintLogicMix();
 }
 
 function populateVoiceSelect() {
@@ -6377,6 +6456,7 @@ function collectRemoteSetup() {
         cameEarlyConfirm: document.getElementById('cameEarlyConfirmToggle')?.checked !== false,
         edgeHoldPercent: document.getElementById('edgeHoldPercentInput')?.value,
         adaptiveDecay: document.getElementById('adaptiveDecayToggle')?.checked ?? true,
+        spikeBrake: document.getElementById('spikeBrakeToggle')?.checked !== false,
         decayEdgeCount: document.getElementById('decayEdgeCountInput')?.value,
         decayBpm: document.getElementById('decayBpmInput')?.value,
         decayFloor: document.getElementById('decayFloorInput')?.value,
@@ -6446,6 +6526,8 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     if (cameEarlyConfirm) advancedSettings.cameEarlyConfirm = cameEarlyConfirm.checked === true;
     advancedSettings.edgeHoldPercent = clampEdgeHoldPercent(document.getElementById('edgeHoldPercentInput')?.value);
     advancedSettings.adaptiveDecay = document.getElementById('adaptiveDecayToggle')?.checked ?? true;
+    const spikeBox = document.getElementById('spikeBrakeToggle');
+    if (spikeBox) advancedSettings.spikeBrake = spikeBox.checked !== false;
     advancedSettings.decayEdgeCount = parseInt(document.getElementById('decayEdgeCountInput')?.value, 10) || 2;
     advancedSettings.decayBpm = parseInt(document.getElementById('decayBpmInput')?.value, 10) || 2;
     advancedSettings.decayFloor = parseInt(document.getElementById('decayFloorInput')?.value, 10) || 105;
@@ -7074,6 +7156,33 @@ function paintProportionalCalibration() {
     if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.proportionalCalibration === true;
 }
 
+function paintSpikeBrake() {
+    const toggle = document.getElementById('spikeBrakeToggle');
+    if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.spikeBrake !== false;
+}
+
+function paintLogicMix() {
+    const el = document.getElementById('logicMixNote');
+    if (!el) return;
+    const notes = [];
+    const decayBox = document.getElementById('adaptiveDecayToggle');
+    const decayOn = decayBox ? decayBox.checked === true : advancedSettings.adaptiveDecay !== false;
+    const liveOn = Boolean(liveCalibration.enabled);
+    if (decayOn && liveOn) {
+        notes.push('Not recommended to mix ceiling decay with Live Edge. Decay lowers the line while Live Edge is learning it.');
+    }
+    const creepOn = advancedSettings.intensityCreep === true;
+    const stopNear = advancedSettings.creepStopNear === true;
+    const riding = state.teaseMode === 'edgerider' || state.activeMode === 'edgerider';
+    if (creepOn && !stopNear && (liveOn || riding)) {
+        notes.push('Not recommended: creep keeps adding up to the line. Stop within holds the last stretch.');
+    }
+    el.textContent = notes.join(' ');
+    el.classList.toggle('hidden', notes.length === 0);
+}
+
+document.getElementById('adaptiveDecayToggle')?.addEventListener('change', () => paintLogicMix());
+
 document.getElementById('proportionalCalibrationToggle')?.addEventListener('change', (e) => {
     if (isRemoteViewer || isRemoteController) return;
     const on = e.target.checked === true;
@@ -7083,6 +7192,7 @@ document.getElementById('proportionalCalibrationToggle')?.addEventListener('chan
     }
     advancedSettings.proportionalCalibration = on;
     persistSettings();
+    paintLogicMix();
 });
 document.getElementById('proportionalCalibrationInfoBtn')?.addEventListener('click', () => {
     const info = document.getElementById('proportionalCalibrationInfo');
@@ -7092,6 +7202,20 @@ document.getElementById('proportionalCalibrationInfoBtn')?.addEventListener('cli
     if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 });
 paintProportionalCalibration();
+
+document.getElementById('spikeBrakeToggle')?.addEventListener('change', (e) => {
+    if (isRemoteViewer || isRemoteController) return;
+    const on = e.target.checked !== false;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: { spikeBrake: on } });
+        return;
+    }
+    advancedSettings.spikeBrake = on;
+    persistSettings();
+    updateEngine();
+    syncTelemetry();
+});
+paintSpikeBrake();
 
 // A stroke read back from The Handy that differs from what EdgeLoop sent:
 // the wearer changed it with up/down. Move the session range limits by the
@@ -8137,7 +8261,8 @@ const VIEWER_LOCKED_IDS = [
     // Nested in the Edge Training card: a disabled ancestor does not stop a
     // browser from focusing and editing them, so they are disabled themselves.
     'trainHoldSecondsInput', 'trainEdgesInput', 'calibrateBtn',
-    'intensityCreepToggle', 'intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput'
+    'intensityCreepToggle', 'intensityCreepSecondsInput', 'intensityCreepStepInput', 'intensityCreepCapInput',
+    'creepStopNearToggle', 'creepStopPercentInput'
 ];
 function lockElement(el) {
     if (!el) return;
@@ -8473,6 +8598,7 @@ function paintRemoteSetup(setup) {
     };
     check('stallGuardToggle', setup.stallGuard);
     check('adaptiveDecayToggle', setup.adaptiveDecay);
+    check('spikeBrakeToggle', setup.spikeBrake !== false);
     check('hrAutoResumeToggle', setup.hrAutoResume);
     check('paramVoiceToggle', setup.voiceEnabled);
     check('voiceLinesToggle', setup.voiceLinesShown);
