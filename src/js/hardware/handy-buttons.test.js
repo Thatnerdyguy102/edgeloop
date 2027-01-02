@@ -16,6 +16,9 @@ let patternCalls = 0;
 let hampState = 2;
 let v3Available = true;
 let fwVersion = '4.4.0';
+let modePutOk = true;
+let velocityGate = null;
+let velocitySample = null;
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const sent = (path, method) => calls.filter((c) => c.path === path && c.method === method);
@@ -30,6 +33,9 @@ beforeEach(async () => {
     hampState = 2;
     v3Available = true;
     fwVersion = '4.4.0';
+    modePutOk = true;
+    velocityGate = null;
+    velocitySample = null;
     device = { min: 5, max: 95, velocity: 50, gmin: 0.05, gmax: 0.95, lmin: 0, lmax: 1 };
     globalThis.fetch = async (url, init = {}) => {
         const method = init.method || 'GET';
@@ -57,9 +63,15 @@ beforeEach(async () => {
         if (method === 'PUT' && path === '/slide') device = { ...device, min: body.min, max: body.max };
         if (method === 'PUT' && path === '/hamp/velocity') device.velocity = body.velocity;
         if (method === 'GET' && path === '/slide') reply = { min: device.min, max: device.max };
-        if (method === 'GET' && path === '/hamp/velocity') reply = { velocity: device.velocity };
+        if (method === 'GET' && path === '/hamp/velocity') {
+            if (velocityGate) await velocityGate;
+            reply = { velocity: velocitySample !== null ? velocitySample : device.velocity };
+        }
         if (method === 'GET' && path === '/hamp/state') reply = { result: 0, state: hampState };
-        if (method === 'PUT' && path === '/mode') { mode = body.mode; reply = { result: 0 }; }
+        if (method === 'PUT' && path === '/mode') {
+            if (modePutOk) { mode = body.mode; reply = { result: 0 }; }
+            else reply = { result: -1 };
+        }
         if (method === 'PUT' && path === '/hamp/start') hampState = 2;
         return { ok: true, status: 200, json: async () => reply };
     };
@@ -125,6 +137,31 @@ describe('Handy button read-back (HAMP)', () => {
         }
         assert.equal(device.gmin, 0.15);
         assert.equal(device.gmax, 0.75);
+    });
+
+    it('keeps the button window when the stroke handler dispatches immediately', async () => {
+        await running();
+        device.gmin = 0.05; device.gmax = 0.86;
+        setHandyHandlers({
+            onDeviceStroke: () => {
+                // The session envelope is now 0-91. Margin 5 would recompute
+                // 5-91 and walk the button window back if that send landed
+                // before the button window was held.
+                dispatchHandy(60, 10, 80, true, 0, 91, 5);
+                return null;
+            }
+        });
+        calls = [];
+        await tick(550);
+        await readDeviceButtons();
+        assert.equal(device.gmin, 0.05);
+        assert.equal(device.gmax, 0.86);
+        assert.equal(sent('v3/slider/stroke', 'PUT').length, 0);
+        calls = [];
+        await tick(600);
+        await readDeviceButtons();
+        assert.equal(sent('v3/slider/stroke', 'PUT').length, 0);
+        assert.equal(device.gmax, 0.86);
     });
 
     it('does not overwrite the button window when the session envelope plus margin differs', async () => {
@@ -219,6 +256,41 @@ describe('Handy button read-back (HAMP)', () => {
         assert.equal(device.velocity, 65);
     });
 
+    it('sends the newest pattern speed when a read shows no button', async () => {
+        await running();
+        let release;
+        velocityGate = new Promise((r) => { release = r; });
+        velocitySample = 50;
+        dispatchHandy(80, 5, 95, true);
+        await tick(10);
+        dispatchHandy(90, 5, 95, true);
+        velocitySample = null;
+        release();
+        velocityGate = null;
+        await tick(30);
+        assert.equal(device.velocity, 90);
+        assert.equal(speedReports.length, 0);
+    });
+
+    it('counts a speed the pattern already used once the device was seen at the last command', async () => {
+        await running();
+        await tick(450);
+        await readDeviceButtons();
+        assert.equal(speedReports.length, 0);
+        dispatchHandy(70, 5, 95, true);
+        await tick(30);
+        device.velocity = 70;
+        await tick(450);
+        await readDeviceButtons();
+        device.velocity = 50;
+        calls = [];
+        speedReports = [];
+        await tick(450);
+        await readDeviceButtons();
+        assert.deepEqual(speedReports, [{ v: 50, sent: 70 }]);
+        assert.equal(sent('/hamp/velocity', 'PUT').length, 0);
+    });
+
     it('restarts HAMP when a button change left it stopped', async () => {
         await running();
         device.velocity = 65;
@@ -250,23 +322,28 @@ describe('Handy button read-back (HAMP)', () => {
 });
 
 describe('Handy action button as pattern mode', () => {
-    it('leaves the action button in pattern mode and does not treat it as Edged', async () => {
+    it('counts the action button as Edged and returns the device to HAMP', async () => {
         await running();
         mode = 9;
         assert.equal(await checkPatternMode(KEY, { force: true }), false);
-        assert.equal(patternCalls, 0);
-        assert.equal(mode, 9);
-        assert.equal(sent('/mode', 'PUT').length, 0);
+        assert.equal(patternCalls, 1);
+        assert.equal(mode, 0);
+        assert.equal(sent('/mode', 'PUT').length, 1);
+        assert.deepEqual(sent('/mode', 'PUT')[0].body, { mode: 0 });
     });
 
-    it('does not switch the device back out of pattern mode', async () => {
+    it('does not count the same pattern press twice', async () => {
         await running();
         mode = 9;
+        modePutOk = false;
         await checkPatternMode(KEY, { force: true });
-        mode = 9;
         await checkPatternMode(KEY, { force: true });
-        assert.equal(patternCalls, 0);
-        assert.equal(sent('/mode', 'PUT').length, 0);
+        assert.equal(patternCalls, 1);
+        assert.equal(mode, 9);
+        modePutOk = true;
+        await checkPatternMode(KEY, { force: true });
+        assert.equal(patternCalls, 1);
+        assert.equal(mode, 0);
     });
 
     it('does not mistake HAMP or beat-sync HSP for the action button', async () => {
@@ -276,6 +353,7 @@ describe('Handy action button as pattern mode', () => {
         mode = 4;
         assert.equal(await checkPatternMode(KEY, { force: true }), false);
         assert.equal(patternCalls, 0);
+        assert.equal(sent('/mode', 'PUT').length, 0);
     });
 });
 

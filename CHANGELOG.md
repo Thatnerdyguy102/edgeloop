@@ -4,6 +4,12 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.33
+
+- **A stroke range from the Handy buttons stays put.** Up and down still move the session stroke. That shorter range was then walked back to full, a few percent at a time. The pattern no longer widens it.
+- **Speed buttons register while the pattern is already fast.** A speed the pattern used a moment ago still counts as a click, once the device has been seen at the speed EdgeLoop sent. While the device is already fast, its speed is read more often. A slow read does not write an older pattern speed back over the click.
+- **The Handy pattern button counts an edge.** It does what Edged does. The power button still pauses and resumes. After the pattern button, the device comes back to the session stroke.
+
 ## 1.1.4.33-fork.32
 
 - **Force shows how much it has added.** The chart says FORCE +N instead of a ceiling that ticks up one BPM a second. That number is the force offset, one per second, up to 60. Survival uses SURVIVAL +N the same way.

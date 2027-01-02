@@ -47,6 +47,14 @@ const OFFLINE_POLL_MS = 10000;
 // wearer made with the up/down or left/right buttons is noticed before the
 // next stroke refresh could overwrite it.
 const DEVICE_READ_MS = 700;
+// While the device is already fast, its speed is read on this shorter
+// interval so a left/right click is seen before the next pattern speed
+// replaces it. Slower than this still misses clicks; faster crowds the API.
+const VELOCITY_POLL_FAST_MS = 400;
+const VELOCITY_FAST_FROM = 40;
+// A velocity read that took longer than this can be older than a click that
+// landed while it was in flight. Do not write a pattern speed from it.
+const VELOCITY_READ_STALE_MS = 250;
 // A read that lands just after EdgeLoop sent a new value may still show the
 // old one; reads inside this window after a send are not trusted.
 const READ_SETTLE_MS = 500;
@@ -94,6 +102,7 @@ let handyPendingVelocity = 0;
 let hampFaultNotified = false;
 let slideAdjustNotified = false;
 let deviceReadTimer = null;
+let velocityPollTimer = null;
 let deviceReadInFlight = false;
 let lastSlideSendAt = 0;
 let lastVelocitySendAt = 0;
@@ -104,11 +113,15 @@ let slideRounded = false;
 // The range the device is known to hold after a button change, until
 // EdgeLoop sends a different one.
 let deviceHeldRange = null;
-// Mode watch: the action button switches the device to its built-in patterns
-// (HRPP). v3 GET /mode reports that; v2 is the fallback.
+// Mode watch: the action button switches the device into its built-in
+// patterns (HRPP). That press is an edge. The device is then returned to
+// HAMP so the session stroke keeps running. The power button still pauses.
 const MODE_READ_MS = 1500;
 let lastModeReadAt = 0;
 let patternModeSeen = false;
+// One edge per press. Stays set until a mode read shows the device has left
+// its built-in patterns, even after the switch back to HAMP has been sent.
+let patternPressHandled = false;
 let modeReadUnsupported = false;
 // Set after a button change was adopted, so the next dispatch sends
 // EdgeLoop's stroke for the new range straight away.
@@ -594,9 +607,14 @@ export async function connectHandy(key) {
     deviceHeldRange = null;
     slideRounded = false;
     patternModeSeen = false;
+    patternPressHandled = false;
     lastModeReadAt = 0;
     slideHistory = [];
     velocityHistory = [];
+    velocityWanted = null;
+    velocityConfirmedSent = null;
+    lastVelocityReadAt = 0;
+    velocityCheckInFlight = false;
     resetStrokeControl();
     pendingSpeedRead = null;
     lastKnownMode = null;
@@ -747,10 +765,19 @@ async function startHamp(velocity, rangeConfirmed = Promise.resolve(true)) {
 }
 
 let velocityCheckInFlight = false;
+// Latest pattern speed asked for. A read that is already in flight keeps
+// this and sends it when the read is not a button, instead of the speed
+// from when the read started.
+let velocityWanted = null;
+// The last sent speed a read has actually shown on the device. Until a read
+// shows that, an older commanded speed can still be arriving and is not a button.
+let velocityConfirmedSent = null;
+let lastVelocityReadAt = 0;
 
 function putVelocity(v) {
     const previous = handyLastVelocitySent;
     handyLastVelocitySent = v;
+    velocityConfirmedSent = null;
     lastVelocitySendAt = Date.now();
     velocitySeq += 1;
     remember(velocityHistory, { v });
@@ -769,14 +796,23 @@ function putVelocity(v) {
 function buttonSpeedFromRead(v, sentBefore) {
     if (v === null || !(v > 0) || !(sentBefore > 0)) return null;
     const rounded = Math.round(v);
-    if (Math.abs(rounded - sentBefore) <= READ_TOLERANCE) return null;
-    if (matchesRecentVelocity(rounded)) return null;
+    if (Math.abs(rounded - sentBefore) <= READ_TOLERANCE) {
+        velocityConfirmedSent = sentBefore;
+        return null;
+    }
+    // Not yet seen at the speed we last sent: a speed we commanded in the
+    // last few seconds is that command still arriving, not a click.
+    // Once the device has been seen at the last command, a different speed
+    // is a click even if the pattern passed through that speed earlier.
+    if (velocityConfirmedSent !== sentBefore && matchesRecentVelocity(rounded)) return null;
     return rounded;
 }
 
 function reportButtonSpeed(rounded, sentBefore) {
     pendingSpeedRead = null;
     handyLastVelocitySent = rounded;
+    velocityConfirmedSent = rounded;
+    velocityWanted = rounded;
     remember(velocityHistory, { v: rounded });
     logHandy({ kind: 'speed-readback', device: rounded, sent: sentBefore });
     if (typeof handlers.onDeviceSpeed === 'function') {
@@ -785,30 +821,58 @@ function reportButtonSpeed(rounded, sentBefore) {
     buttonChangeAdoptedAt = Date.now();
 }
 
+// Read /hamp/velocity. A speed the device is holding that we did not just
+// send is a left/right click. Otherwise the latest pattern speed is sent,
+// unless this read took so long that a click may have landed after the
+// device was sampled. Returns true when a click was adopted.
+async function readVelocityButton(key) {
+    if (strokeControl !== 'v3' || !(handyLastVelocitySent > 0) || velocityCheckInFlight) return false;
+    if (!handyConnected || handyKey !== key || !handyIsHampRunning) return false;
+    const sentBefore = handyLastVelocitySent;
+    const seq = velocitySeq;
+    const started = Date.now();
+    velocityCheckInFlight = true;
+    let body = null;
+    let failed = false;
+    try {
+        body = await handyRequest('/hamp/velocity', { key, countFailure: false });
+    } catch (e) {
+        failed = true;
+    }
+    velocityCheckInFlight = false;
+    if (!handyConnected || handyKey !== key) return false;
+    lastVelocityReadAt = Date.now();
+    if (failed) {
+        // A timed-out read at high speed must not guess. The next poll looks again.
+        if (sentBefore >= VELOCITY_FAST_FROM) return false;
+        const want = velocityWanted;
+        if (want !== null && want !== handyLastVelocitySent && seq === velocitySeq) putVelocity(want);
+        return false;
+    }
+    const read = parseVelocityRead(body);
+    const stable = seq === velocitySeq;
+    const button = stable ? buttonSpeedFromRead(read, sentBefore) : null;
+    if (button !== null && handyIsHampRunning) {
+        reportButtonSpeed(button, sentBefore);
+        return true;
+    }
+    if (read !== null && stable && Math.abs(read - sentBefore) <= READ_TOLERANCE) pendingSpeedRead = null;
+    const slow = sentBefore >= VELOCITY_FAST_FROM && Date.now() - started > VELOCITY_READ_STALE_MS;
+    if (!stable || slow) return false;
+    const want = velocityWanted;
+    if (want !== null && want !== handyLastVelocitySent) putVelocity(want);
+    return false;
+}
+
 function sendVelocity(velocity) {
     const v = clampVelocity(velocity);
+    velocityWanted = v;
     if (v === handyLastVelocitySent) return;
     if (velocityCheckInFlight) return;
     // The pattern changes speed often, and that write replaces a speed the
     // left/right buttons just set. Read the device before overwriting it.
-    if (buttonsWatched() && handyLastVelocitySent > 0 && handyIsHampRunning) {
-        const key = handyKey;
-        const sentBefore = handyLastVelocitySent;
-        const seq = velocitySeq;
-        velocityCheckInFlight = true;
-        handyRequest('/hamp/velocity', { key, countFailure: false }).then((body) => {
-            velocityCheckInFlight = false;
-            if (!handyConnected || handyKey !== key || seq !== velocitySeq) return;
-            const button = buttonSpeedFromRead(parseVelocityRead(body), sentBefore);
-            if (button !== null) {
-                reportButtonSpeed(button, sentBefore);
-                return;
-            }
-            putVelocity(v);
-        }).catch(() => {
-            velocityCheckInFlight = false;
-            if (handyConnected && handyKey === key) putVelocity(v);
-        });
+    if (buttonsWatched() && handyLastVelocitySent > 0 && handyIsHampRunning && strokeControl === 'v3' && !hspOwnsDevice()) {
+        readVelocityButton(handyKey).catch(() => {});
         return;
     }
     putVelocity(v);
@@ -1089,11 +1153,25 @@ function buttonsWatched() {
 function startDeviceReads() {
     if (deviceReadTimer !== null) return;
     deviceReadTimer = unref(setInterval(() => { readDeviceButtons().catch(() => {}); }, DEVICE_READ_MS));
+    velocityPollTimer = unref(setInterval(() => { pollFastVelocity().catch(() => {}); }, VELOCITY_POLL_FAST_MS));
 }
 
 function stopDeviceReads() {
     if (deviceReadTimer !== null) clearInterval(deviceReadTimer);
     deviceReadTimer = null;
+    if (velocityPollTimer !== null) clearInterval(velocityPollTimer);
+    velocityPollTimer = null;
+}
+
+// Speed-only read while the device is already fast. Stroke and mode stay on
+// the slower read. Skipped when a velocity read is already in flight.
+async function pollFastVelocity() {
+    if (!(handyLastVelocitySent >= VELOCITY_FAST_FROM)) return;
+    if (!handyConnected || !handyKey || !handyIsHampRunning || deviceReadInFlight || velocityCheckInFlight) return;
+    if (!buttonsWatched() || sessionPaused() || hspOwnsDevice() || strokeControl !== 'v3') return;
+    if (patternModeSeen || (lastKnownMode !== null && lastKnownMode !== HANDY_MODE_HAMP)) return;
+    if (Date.now() - lastVelocityReadAt < VELOCITY_POLL_FAST_MS) return;
+    await readVelocityButton(handyKey);
 }
 
 // Read back the stroke and speed the device holds. A difference from what
@@ -1135,22 +1213,22 @@ export async function readDeviceButtons() {
                 && (Math.abs(dev.min - sent.min) > READ_TOLERANCE || Math.abs(dev.max - sent.max) > READ_TOLERANCE)
                 && !matchesRecentGlobal(dev)) {
                 logHandy({ kind: 'stroke-readback', control: 'v3', device: { min: dev.min, max: dev.max }, sent });
-                if (typeof handlers.onDeviceStroke === 'function') {
-                    try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
-                }
-                // The device keeps the window the buttons set. The next
-                // dispatch sends the session envelope the buttons moved it
-                // to, and the pattern stroke keeps going to /hamp/stroke.
+                // Commit the button window BEFORE the handler. The handler
+                // dispatches immediately, and that dispatch used to send the
+                // session envelope plus the end-stop margin — a few percent
+                // wider than the buttons — before this window was held. The
+                // next read adopted that widening, and the session stroke
+                // walked back to full.
                 adopted = true;
                 lastGlobalSent = { min: dev.min, max: dev.max };
-                // Keep the window the buttons set. The session envelope,
-                // after the end-stop margin, is not always the same numbers,
-                // so recomputing it would overwrite the button window.
                 heldGlobal = { min: dev.min, max: dev.max };
                 heldEnv = null;
                 heldEnvPending = true;
                 remember(globalHistory, { min: dev.min, max: dev.max });
                 buttonChangeAdoptedAt = Date.now();
+                if (typeof handlers.onDeviceStroke === 'function') {
+                    try { handlers.onDeviceStroke({ min: dev.min, max: dev.max }, { min: sent.min, max: sent.max }); } catch (e) {}
+                }
             }
         }
         const now2 = Date.now();
@@ -1158,23 +1236,7 @@ export async function readDeviceButtons() {
         // replaced by the next pattern send. Those buttons are not adopted.
         // Pause still comes from the power button below.
         if (strokeControl === 'v3' && handyLastVelocitySent > 0 && !velocityCheckInFlight) {
-            const seq = velocitySeq;
-            const sentBefore = handyLastVelocitySent;
-            let body = null;
-            try { body = await handyRequest('/hamp/velocity', { key, countFailure: false }); } catch (e) { body = null; }
-            const v = parseVelocityRead(body);
-            const stable = seq === velocitySeq;
-            // A speed of 0 is a stopped device, not a speed button.
-            // Adopt the first read that is not one of the speeds EdgeLoop
-            // recently sent. Waiting for a second read lost the change,
-            // because the next pattern speed overwrote it first.
-            const button = stable ? buttonSpeedFromRead(v, sentBefore) : null;
-            if (button !== null && handyConnected && handyKey === key && handyIsHampRunning) {
-                reportButtonSpeed(button, sentBefore);
-                adopted = true;
-            } else if (v !== null && stable && Math.abs(v - sentBefore) <= READ_TOLERANCE) {
-                pendingSpeedRead = null;
-            }
+            if (await readVelocityButton(key)) adopted = true;
         }
         if (adopted) await restartIfButtonPaused(key);
         else if (buttonChangeAdoptedAt && Date.now() - buttonChangeAdoptedAt < BUTTON_STOP_WINDOW_MS) await restartIfButtonPaused(key);
@@ -1303,14 +1365,34 @@ async function readModeV2(key) {
 }
 
 // The action button's single click switches the device into its built-in
-// pattern mode (HRPP). EdgeLoop does not intercept it: the mode is only
-// noted for the session log, and the device is left as the button set it,
-// as it was before this fork. Exported for tests.
+// pattern mode (HRPP). That press is an edge, same as the on-screen Edged
+// button. The device is then returned to HAMP so EdgeLoop still owns the
+// stroke. A second read of the same press does not count again. Exported
+// for tests. HSP (beat sync) reports the press on its own event stream.
 export function notePatternModeFromEvents() {
     if (!handyConnected || !handyKey) return Promise.resolve(false);
     lastKnownMode = HANDY_MODE_HRPP;
     logHandy({ kind: 'mode', mode: HANDY_MODE_HRPP, source: 'events' });
     return Promise.resolve(false);
+}
+
+async function returnToHamp(key) {
+    let mode = null;
+    try {
+        mode = await handyRequest('/mode', { method: 'PUT', body: { mode: HANDY_MODE.HAMP }, key, countFailure: false });
+    } catch (e) {
+        mode = null;
+    }
+    if (!handyConnected || handyKey !== key) return false;
+    if (!mode || typeof mode.result !== 'number' || mode.result < 0) return false;
+    // Entering HAMP can stop the stroke. The session is still running, so
+    // the next dispatch starts it again.
+    handyIsHampRunning = false;
+    handyLastVelocitySent = -1;
+    velocityConfirmedSent = null;
+    localResendWanted = true;
+    logHandy({ kind: 'mode', mode: HANDY_MODE_HAMP, source: 'pattern-button' });
+    return true;
 }
 
 export async function checkPatternMode(key = handyKey, { force = false } = {}) {
@@ -1325,7 +1407,31 @@ export async function checkPatternMode(key = handyKey, { force = false } = {}) {
         logHandy({ kind: 'mode', mode, previous: lastKnownMode });
         lastKnownMode = mode;
     }
-    patternModeSeen = mode === HANDY_MODE_HRPP;
+    if (mode !== HANDY_MODE_HRPP) {
+        patternModeSeen = false;
+        patternPressHandled = false;
+        return false;
+    }
+    if (!patternPressHandled) {
+        patternPressHandled = true;
+        logHandy({ kind: 'pattern-button' });
+        callHandler('onPatternMode');
+    }
+    // Beat sync hears this press on its event stream and stays in HSP.
+    // A successful return to HAMP lets range and speed reads continue.
+    // patternPressHandled stays set until a later read shows the device
+    // has left its built-in patterns, so a slow mode read is not a second edge.
+    if (!hspOwnsDevice()) {
+        const switched = await returnToHamp(key);
+        if (switched) {
+            patternModeSeen = false;
+            lastKnownMode = HANDY_MODE_HAMP;
+        } else {
+            patternModeSeen = true;
+        }
+    } else {
+        patternModeSeen = true;
+    }
     return false;
 }
 

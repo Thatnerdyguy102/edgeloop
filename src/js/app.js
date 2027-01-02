@@ -110,7 +110,7 @@ import {
     intensityChanged, strokeChanged, adoptDeviceRange, mapStrokeToSessionRange, currentStroke, setStartingStroke,
     intensityForDeviceSpeed, intensityForPlaybackRate, setSessionIntensity, savedStartingValues, markSaved
 } from './handy-session.js';
-import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, notePatternModeFromEvents, clearButtonHeldRange, setHandyConnectionPreference, redecideStrokeControl, getHandyConnectionStatus } from './hardware/handy.js';
+import { connectHandy, disconnectHandy, dispatchHandy, stopHandyOnUnload, handyConnected, setHandyHandlers, getHandyKey, getHandyInfo, clearButtonHeldRange, setHandyConnectionPreference, redecideStrokeControl, getHandyConnectionStatus } from './hardware/handy.js';
 import { createHandyHsp } from './hardware/handy-hsp.js';
 import { handyScriptRoute, resolveApplicationId, HANDY_APP_ID_STORAGE_KEY } from './hardware/handy-hsp-protocol.js';
 import { normalizeEnvelope, applyEndMargin, clampEndMargin, normalizeSlideRange } from './hardware/handy-protocol.js';
@@ -381,7 +381,7 @@ const handyHsp = (!isRemotePage && scriptFeed) ? createHandyHsp({
         onPause: (reason) => triggerDisconnectAlert(reason, 'handy'),
         onOffline: (reason) => triggerDisconnectAlert(reason || 'The Handy went offline.', 'handy'),
         onDeviceStroke: (device, sent) => adoptHandyHspStroke(device, sent),
-        onPatternMode: () => { notePatternModeFromEvents(); },
+        onPatternMode: () => { handyPatternButton(); },
         onPowerButton: () => handyPowerButton('beat-sync'),
         onLog: (type, data) => logBeatSyncEvent(type, data),
         onDeviceRate: (rate) => adoptHandyRate(rate)
@@ -3660,9 +3660,10 @@ document.getElementById('clearBtn')?.addEventListener('click', () => {
 });
 
 // ---- Live Edge Calibration (src/js/live-calibration.js) ----
-// While the toggle is on, the Handy action button and the on-screen Edged
-// button mark a missed edge and tune this session's thresholds. Tuned values
-// are never written to the saved settings unless Save is pressed.
+// The on-screen Edged button counts an edge. With Live Edge on, that edge
+// also tunes this session. The Handy pattern button presses that same
+// button. Tuned values are never written to the saved settings unless Save
+// is pressed.
 
 let liveHistoryId = null;
 let liveEndedLog = null;
@@ -7606,6 +7607,19 @@ async function handyPowerButton(origin = 'hamp') {
     updateEngine();
 }
 
+// The Handy action button (the one that enters the device's built-in
+// patterns). Power still pauses. This button does what Edged does, including
+// the smaller Live Edge tune, then the driver returns the device to the
+// session stroke. A press and its mode read can both arrive.
+let lastHandyPatternAt = 0;
+function handyPatternButton() {
+    if (isRemotePage) return;
+    const now = Date.now();
+    if (now - lastHandyPatternAt < 1200) return;
+    lastHandyPatternAt = now;
+    document.getElementById('edgedBtn')?.click();
+}
+
 function handyButtonsWatched() {
     return state.sessionStatus === 'RUNNING' || state.sessionStatus === 'PAUSED' || state.sessionStatus === 'RAMPDOWN';
 }
@@ -7619,6 +7633,7 @@ setHandyHandlers({
     onDeviceStroke: (device, sent) => adoptHandyStroke(device, sent),
     onDeviceSpeed: (device, sent) => adoptHandySpeed(device, sent),
     deviceButtonsWatched: () => handyButtonsWatched(),
+    onPatternMode: () => { handyPatternButton(); },
     onPowerButton: (action) => handyPowerButton(action === 'resume' ? 'hamp-resume' : 'hamp-pause'),
     sessionPaused: () => state.sessionStatus === 'PAUSED',
     onLog: (entry) => logHandyEvent(entry),
