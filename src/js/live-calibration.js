@@ -121,16 +121,28 @@ export function appliedLiveHrv(c, threshold, mode) {
     return Math.max(5, Math.min(80, r1(threshold - drop + lift)));
 }
 
+function pickInt(value, lo, hi, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, Math.round(n)));
+}
+
 // One false edge only counts. The second one inside the window raises the
-// session thresholds. The streak then starts over.
-export function noteFalseEdge(c, now) {
-    const recent = c.lastFalseAt !== null && now >= c.lastFalseAt && (now - c.lastFalseAt) <= FALSE_EDGE_WINDOW_MS;
+// session thresholds. The streak then starts over. Omitted options keep the
+// original 3 minute window, +3, and the 15 / 12 caps.
+export function noteFalseEdge(c, now, options = {}) {
+    const windowMs = pickInt(options.windowMs, 60000, 600000, FALSE_EDGE_WINDOW_MS);
+    const hrStep = pickInt(options.hrStep, 1, 10, FALSE_EDGE_HR_STEP);
+    const hrvStep = pickInt(options.hrvStep, 1, 10, FALSE_EDGE_HRV_STEP);
+    const hrCap = pickInt(options.hrCap, 3, 30, 15);
+    const hrvCap = pickInt(options.hrvCap, 0, 24, 12);
+    const recent = c.lastFalseAt !== null && now >= c.lastFalseAt && (now - c.lastFalseAt) <= windowMs;
     c.falseStreak = recent ? c.falseStreak + 1 : 1;
     c.lastFalseAt = now;
     if (c.falseStreak < 2) return { loosened: false, streak: c.falseStreak };
     const key = c.activeTarget === 'dual' ? 'dual' : 'single';
-    c.hrLift[key] = r1(Math.min(15, (c.hrLift[key] || 0) + FALSE_EDGE_HR_STEP));
-    c.hrvLift = r1(Math.min(12, (c.hrvLift || 0) + FALSE_EDGE_HRV_STEP));
+    c.hrLift[key] = r1(Math.min(hrCap, (c.hrLift[key] || 0) + hrStep));
+    c.hrvLift = r1(Math.min(hrvCap, (c.hrvLift || 0) + hrvStep));
     c.falseStreak = 0;
     return { loosened: true, streak: 2, hrLift: c.hrLift[key], hrvLift: c.hrvLift };
 }

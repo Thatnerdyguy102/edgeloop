@@ -65,7 +65,7 @@ import {
 import { calibrationHandoffDecision, calibrationHandoffMessage } from './calibration-handoff.js';
 import { safeGet, safeParse, safeSet, safeRemove, saveHistoryTrimmed } from './storage.js';
 import { buildBackup, backupFilename, describeBackupExport, readBackup, describeBackupImport, mergeDeviceMaps, countDroppedOnMerge, pruneReservedKeys } from './backup.js';
-import { applySettingSchema } from './settings-schema.js';
+import { applySettingSchema, sanitizeSetting } from './settings-schema.js';
 import { createWriteCoalescer } from './write-coalescer.js';
 import { planBannerUpdate, canClearBanner, hiddenBannerState, BANNER_OWNER_ANY } from './alert-banner.js';
 import { pushSample, buildFunscripts, toFunscript } from './funscript.js';
@@ -1842,6 +1842,8 @@ function updateEngine() {
         riderHrvRate: lastApproachSample.hrvRate,
         riderHrvScore: lastApproachSample.hrvScore,
         riderUnderSeconds: noteEdgeRiderUnder(hrvNow),
+        riderSetpoint: (Number(advancedSettings.edgeRiderHoldPercent) || 96) / 100,
+        riderPushCap: Number.isFinite(Number(advancedSettings.edgeRiderPushCap)) ? Number(advancedSettings.edgeRiderPushCap) : 12,
         ruinHoldSeconds: state.ruinHoldSeconds,
         oracleState: state.oracleState,
         survivalSpeedFloor: state.survivalSpeedFloor,
@@ -2847,7 +2849,16 @@ function sessionApproachEase(sensorHr, minHr, maxHr, snap, now) {
     }
     approachMark = { t: now, hrScore, hrvScore };
     lastApproachSample = { hrRate, hrvRate, hrScore, hrvScore };
-    const ease = approachMultiplier({ hrScore, hrvScore, hrRate, hrvRate, atEdge: state.isEdged });
+    const ease = approachMultiplier({
+        hrScore,
+        hrvScore,
+        hrRate,
+        hrvRate,
+        atEdge: state.isEdged,
+        near: (Number(advancedSettings.spikeBrakeNearPercent) || 50) / 100,
+        horizonS: Number(advancedSettings.spikeBrakeHorizon) || 12,
+        floor: (Number(advancedSettings.spikeBrakeFloorPercent) || 40) / 100
+    });
     if (advancedSettings.spikeBrake === false) return 1;
     return ease;
 }
@@ -3329,14 +3340,17 @@ function startOrResumeSession() {
     const wasPaused = state.sessionStatus === 'PAUSED';
     state.sessionStatus = resumingRampdown ? 'RAMPDOWN' : 'RUNNING';
     if (wasPaused) notePauseResume();
-    if (resumingPause) {
+    if (resumingPause && advancedSettings.resumeCrawl !== false) {
         // Resume after a pause starts in the edge slowdown, even if the
-        // sensors are not at the limits. It holds that for a few seconds,
-        // then the normal release decides whether to speed back up.
+        // sensors are not at the limits, and even if Full Stop is selected.
+        // It holds that for the seconds you set, then the normal release
+        // decides whether to speed back up. Off, resume uses Full Stop or
+        // Crawl as they are set.
+        const seconds = Math.max(1, Math.min(30, Math.round(Number(advancedSettings.resumeCrawlSeconds) || 5)));
         state.resumeEdgePainted = !state.isEdged;
         state.isEdged = true;
         state.resumeEdgeRecovery = true;
-        state.resumeEdgeHoldUntil = Date.now() + 5000;
+        state.resumeEdgeHoldUntil = Date.now() + seconds * 1000;
     }
     if (liveFreshStart && liveCalibration.enabled) {
         ensureLiveLogging();
@@ -3486,7 +3500,15 @@ function applyGreen() {
         state.resumeEdgeRecovery = false;
         state.resumeEdgePainted = false;
         state.falseEdgeHold = true;
-        const tuned = noteFalseEdge(liveCalibration, Date.now());
+        const tuned = advancedSettings.falseEdgeLoosen === false
+            ? { loosened: false }
+            : noteFalseEdge(liveCalibration, Date.now(), {
+                windowMs: Math.round(Number(advancedSettings.falseEdgeWindowMinutes) || 3) * 60000,
+                hrStep: Number(advancedSettings.falseEdgeStep) || 3,
+                hrvStep: Number(advancedSettings.falseEdgeStep) || 3,
+                hrCap: Number(advancedSettings.falseEdgeHrCap) || 15,
+                hrvCap: Number.isFinite(Number(advancedSettings.falseEdgeHrvCap)) ? Number(advancedSettings.falseEdgeHrvCap) : 12
+            });
         const edgeEl = document.getElementById('edgeCount');
         if (edgeEl) edgeEl.textContent = String(state.edges);
         paintFalseEdges();
@@ -5902,8 +5924,10 @@ function syncParamsUI() {
         if (trainEdges) trainEdges.placeholder = '--';
     }
     if (decayToggle) decayToggle.checked = Boolean(advancedSettings.adaptiveDecay);
-    const spikeToggle = document.getElementById('spikeBrakeToggle');
-    if (spikeToggle && document.activeElement !== spikeToggle) spikeToggle.checked = advancedSettings.spikeBrake !== false;
+    paintSpikeBrake();
+    paintEdgeRider();
+    paintResumeCrawl();
+    paintFalseEdgeLoosen();
     if (decayCount) decayCount.value = advancedSettings.decayEdgeCount || 2;
     if (decayBpm) decayBpm.value = advancedSettings.decayBpm || 2;
     if (decayFloor) decayFloor.value = advancedSettings.decayFloor || 105;
@@ -6457,6 +6481,18 @@ function collectRemoteSetup() {
         edgeHoldPercent: document.getElementById('edgeHoldPercentInput')?.value,
         adaptiveDecay: document.getElementById('adaptiveDecayToggle')?.checked ?? true,
         spikeBrake: document.getElementById('spikeBrakeToggle')?.checked !== false,
+        spikeBrakeNearPercent: document.getElementById('spikeBrakeNearInput')?.value,
+        spikeBrakeHorizon: document.getElementById('spikeBrakeHorizonInput')?.value,
+        spikeBrakeFloorPercent: document.getElementById('spikeBrakeFloorInput')?.value,
+        edgeRiderHoldPercent: document.getElementById('edgeRiderHoldInput')?.value,
+        edgeRiderPushCap: document.getElementById('edgeRiderPushInput')?.value,
+        resumeCrawl: document.getElementById('resumeCrawlToggle')?.checked !== false,
+        resumeCrawlSeconds: document.getElementById('resumeCrawlSecondsInput')?.value,
+        falseEdgeLoosen: document.getElementById('falseEdgeLoosenToggle')?.checked !== false,
+        falseEdgeWindowMinutes: document.getElementById('falseEdgeWindowInput')?.value,
+        falseEdgeStep: document.getElementById('falseEdgeStepInput')?.value,
+        falseEdgeHrCap: document.getElementById('falseEdgeHrCapInput')?.value,
+        falseEdgeHrvCap: document.getElementById('falseEdgeHrvCapInput')?.value,
         decayEdgeCount: document.getElementById('decayEdgeCountInput')?.value,
         decayBpm: document.getElementById('decayBpmInput')?.value,
         decayFloor: document.getElementById('decayFloorInput')?.value,
@@ -6488,6 +6524,8 @@ function collectRemoteSetup() {
         hrvStrongAlonePercent: advancedSettings.hrvStrongAlonePercent,
         hrvSlightHrPercent: advancedSettings.hrvSlightHrPercent,
         hrvSlightHrvPercent: advancedSettings.hrvSlightHrvPercent,
+        hrvBaselineDrift: advancedSettings.hrvBaselineDrift !== false,
+        hrvDriftMinutes: advancedSettings.hrvDriftMinutes,
         ...sessionLimitsPayload()
     };
 }
@@ -6528,6 +6566,20 @@ document.getElementById('applyParamsBtn')?.addEventListener('click', async () =>
     advancedSettings.adaptiveDecay = document.getElementById('adaptiveDecayToggle')?.checked ?? true;
     const spikeBox = document.getElementById('spikeBrakeToggle');
     if (spikeBox) advancedSettings.spikeBrake = spikeBox.checked !== false;
+    advancedSettings.spikeBrakeNearPercent = sanitizeSetting('spikeBrakeNearPercent', document.getElementById('spikeBrakeNearInput')?.value);
+    advancedSettings.spikeBrakeHorizon = sanitizeSetting('spikeBrakeHorizon', document.getElementById('spikeBrakeHorizonInput')?.value);
+    advancedSettings.spikeBrakeFloorPercent = sanitizeSetting('spikeBrakeFloorPercent', document.getElementById('spikeBrakeFloorInput')?.value);
+    advancedSettings.edgeRiderHoldPercent = sanitizeSetting('edgeRiderHoldPercent', document.getElementById('edgeRiderHoldInput')?.value);
+    advancedSettings.edgeRiderPushCap = sanitizeSetting('edgeRiderPushCap', document.getElementById('edgeRiderPushInput')?.value);
+    const resumeBox = document.getElementById('resumeCrawlToggle');
+    if (resumeBox) advancedSettings.resumeCrawl = resumeBox.checked !== false;
+    advancedSettings.resumeCrawlSeconds = sanitizeSetting('resumeCrawlSeconds', document.getElementById('resumeCrawlSecondsInput')?.value);
+    const falseBox = document.getElementById('falseEdgeLoosenToggle');
+    if (falseBox) advancedSettings.falseEdgeLoosen = falseBox.checked !== false;
+    advancedSettings.falseEdgeWindowMinutes = sanitizeSetting('falseEdgeWindowMinutes', document.getElementById('falseEdgeWindowInput')?.value);
+    advancedSettings.falseEdgeStep = sanitizeSetting('falseEdgeStep', document.getElementById('falseEdgeStepInput')?.value);
+    advancedSettings.falseEdgeHrCap = sanitizeSetting('falseEdgeHrCap', document.getElementById('falseEdgeHrCapInput')?.value);
+    advancedSettings.falseEdgeHrvCap = sanitizeSetting('falseEdgeHrvCap', document.getElementById('falseEdgeHrvCapInput')?.value);
     advancedSettings.decayEdgeCount = parseInt(document.getElementById('decayEdgeCountInput')?.value, 10) || 2;
     advancedSettings.decayBpm = parseInt(document.getElementById('decayBpmInput')?.value, 10) || 2;
     advancedSettings.decayFloor = parseInt(document.getElementById('decayFloorInput')?.value, 10) || 105;
@@ -7156,9 +7208,72 @@ function paintProportionalCalibration() {
     if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.proportionalCalibration === true;
 }
 
+function paintNumber(id, value) {
+    const el = document.getElementById(id);
+    if (!el || document.activeElement === el || value === undefined || value === null) return;
+    el.value = String(value);
+}
+
 function paintSpikeBrake() {
     const toggle = document.getElementById('spikeBrakeToggle');
     if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.spikeBrake !== false;
+    const knobs = document.getElementById('spikeBrakeKnobs');
+    if (knobs) knobs.classList.toggle('hidden', advancedSettings.spikeBrake === false);
+    paintNumber('spikeBrakeNearInput', advancedSettings.spikeBrakeNearPercent);
+    paintNumber('spikeBrakeHorizonInput', advancedSettings.spikeBrakeHorizon);
+    paintNumber('spikeBrakeFloorInput', advancedSettings.spikeBrakeFloorPercent);
+}
+
+function paintEdgeRider() {
+    paintNumber('edgeRiderHoldInput', advancedSettings.edgeRiderHoldPercent);
+    paintNumber('edgeRiderPushInput', advancedSettings.edgeRiderPushCap);
+}
+
+function paintResumeCrawl() {
+    const toggle = document.getElementById('resumeCrawlToggle');
+    if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.resumeCrawl !== false;
+    const knobs = document.getElementById('resumeCrawlKnobs');
+    if (knobs) knobs.classList.toggle('hidden', advancedSettings.resumeCrawl === false);
+    paintNumber('resumeCrawlSecondsInput', advancedSettings.resumeCrawlSeconds);
+}
+
+function paintFalseEdgeLoosen() {
+    const toggle = document.getElementById('falseEdgeLoosenToggle');
+    if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.falseEdgeLoosen !== false;
+    const knobs = document.getElementById('falseEdgeKnobs');
+    if (knobs) knobs.classList.toggle('hidden', advancedSettings.falseEdgeLoosen === false);
+    paintNumber('falseEdgeWindowInput', advancedSettings.falseEdgeWindowMinutes);
+    paintNumber('falseEdgeStepInput', advancedSettings.falseEdgeStep);
+    paintNumber('falseEdgeHrCapInput', advancedSettings.falseEdgeHrCap);
+    paintNumber('falseEdgeHrvCapInput', advancedSettings.falseEdgeHrvCap);
+}
+
+function paintHrvDrift() {
+    const toggle = document.getElementById('hrvBaselineDriftToggle');
+    if (toggle && document.activeElement !== toggle) toggle.checked = advancedSettings.hrvBaselineDrift !== false;
+    const knobs = document.getElementById('hrvDriftKnobs');
+    if (knobs) knobs.classList.toggle('hidden', advancedSettings.hrvBaselineDrift === false);
+    paintNumber('hrvDriftMinutesInput', advancedSettings.hrvDriftMinutes);
+}
+
+function commitGuardSetting(patch) {
+    if (isRemoteViewer || isRemoteController) return;
+    if (isRemoteMirror) {
+        sendPeerCommand({ type: 'SET_SETTINGS', settings: patch });
+        return;
+    }
+    Object.assign(advancedSettings, patch);
+    persistSettings();
+    updateEngine();
+    syncTelemetry();
+}
+
+function bindGuardNumber(id, name) {
+    document.getElementById(id)?.addEventListener('change', (e) => {
+        const value = sanitizeSetting(name, e.target.value);
+        e.target.value = String(value);
+        commitGuardSetting({ [name]: value });
+    });
 }
 
 function paintLogicMix() {
@@ -7204,18 +7319,44 @@ document.getElementById('proportionalCalibrationInfoBtn')?.addEventListener('cli
 paintProportionalCalibration();
 
 document.getElementById('spikeBrakeToggle')?.addEventListener('change', (e) => {
-    if (isRemoteViewer || isRemoteController) return;
     const on = e.target.checked !== false;
-    if (isRemoteMirror) {
-        sendPeerCommand({ type: 'SET_SETTINGS', settings: { spikeBrake: on } });
-        return;
-    }
-    advancedSettings.spikeBrake = on;
-    persistSettings();
-    updateEngine();
-    syncTelemetry();
+    document.getElementById('spikeBrakeKnobs')?.classList.toggle('hidden', !on);
+    commitGuardSetting({ spikeBrake: on });
 });
 paintSpikeBrake();
+paintEdgeRider();
+bindGuardNumber('spikeBrakeNearInput', 'spikeBrakeNearPercent');
+bindGuardNumber('spikeBrakeHorizonInput', 'spikeBrakeHorizon');
+bindGuardNumber('spikeBrakeFloorInput', 'spikeBrakeFloorPercent');
+bindGuardNumber('edgeRiderHoldInput', 'edgeRiderHoldPercent');
+bindGuardNumber('edgeRiderPushInput', 'edgeRiderPushCap');
+
+document.getElementById('resumeCrawlToggle')?.addEventListener('change', (e) => {
+    const on = e.target.checked !== false;
+    document.getElementById('resumeCrawlKnobs')?.classList.toggle('hidden', !on);
+    commitGuardSetting({ resumeCrawl: on });
+});
+paintResumeCrawl();
+bindGuardNumber('resumeCrawlSecondsInput', 'resumeCrawlSeconds');
+
+document.getElementById('falseEdgeLoosenToggle')?.addEventListener('change', (e) => {
+    const on = e.target.checked !== false;
+    document.getElementById('falseEdgeKnobs')?.classList.toggle('hidden', !on);
+    commitGuardSetting({ falseEdgeLoosen: on });
+});
+paintFalseEdgeLoosen();
+bindGuardNumber('falseEdgeWindowInput', 'falseEdgeWindowMinutes');
+bindGuardNumber('falseEdgeStepInput', 'falseEdgeStep');
+bindGuardNumber('falseEdgeHrCapInput', 'falseEdgeHrCap');
+bindGuardNumber('falseEdgeHrvCapInput', 'falseEdgeHrvCap');
+
+document.getElementById('hrvBaselineDriftToggle')?.addEventListener('change', (e) => {
+    const on = e.target.checked !== false;
+    document.getElementById('hrvDriftKnobs')?.classList.toggle('hidden', !on);
+    commitGuardSetting({ hrvBaselineDrift: on });
+});
+paintHrvDrift();
+bindGuardNumber('hrvDriftMinutesInput', 'hrvDriftMinutes');
 
 // A stroke read back from The Handy that differs from what EdgeLoop sent:
 // the wearer changed it with up/down. Move the session range limits by the
@@ -8589,6 +8730,17 @@ function paintRemoteSetup(setup) {
     write('decayEdgeCountInput', setup.decayEdgeCount);
     write('decayBpmInput', setup.decayBpm);
     write('decayFloorInput', setup.decayFloor);
+    write('spikeBrakeNearInput', setup.spikeBrakeNearPercent);
+    write('spikeBrakeHorizonInput', setup.spikeBrakeHorizon);
+    write('spikeBrakeFloorInput', setup.spikeBrakeFloorPercent);
+    write('edgeRiderHoldInput', setup.edgeRiderHoldPercent);
+    write('edgeRiderPushInput', setup.edgeRiderPushCap);
+    write('resumeCrawlSecondsInput', setup.resumeCrawlSeconds);
+    write('falseEdgeWindowInput', setup.falseEdgeWindowMinutes);
+    write('falseEdgeStepInput', setup.falseEdgeStep);
+    write('falseEdgeHrCapInput', setup.falseEdgeHrCap);
+    write('falseEdgeHrvCapInput', setup.falseEdgeHrvCap);
+    write('hrvDriftMinutesInput', setup.hrvDriftMinutes);
     write('hrStaleSecondsInput', setup.hrStaleSeconds);
     write('micGateInput', setup.micSensitivityThreshold);
     write('micBoostBpmInput', setup.micBoostMaxBpm);
@@ -8599,6 +8751,9 @@ function paintRemoteSetup(setup) {
     check('stallGuardToggle', setup.stallGuard);
     check('adaptiveDecayToggle', setup.adaptiveDecay);
     check('spikeBrakeToggle', setup.spikeBrake !== false);
+    check('resumeCrawlToggle', setup.resumeCrawl !== false);
+    check('falseEdgeLoosenToggle', setup.falseEdgeLoosen !== false);
+    check('hrvBaselineDriftToggle', setup.hrvBaselineDrift !== false);
     check('hrAutoResumeToggle', setup.hrAutoResume);
     check('paramVoiceToggle', setup.voiceEnabled);
     check('voiceLinesToggle', setup.voiceLinesShown);
@@ -8609,6 +8764,11 @@ function paintRemoteSetup(setup) {
     paintCreepSettings();
     paintWarmup();
     paintProportionalCalibration();
+    paintSpikeBrake();
+    paintEdgeRider();
+    paintResumeCrawl();
+    paintFalseEdgeLoosen();
+    paintHrvDrift();
     paintSpeedWindow();
     loadHrvSettingsUi();
     renderHrvSettingsVisibility();
@@ -9274,6 +9434,11 @@ function loadHrvSettingsUi() {
     set('hrvStrongAlonePercentInput', clampHrvStrongAlonePercent(advancedSettings.hrvStrongAlonePercent));
     set('hrvSlightHrPercentInput', clampHrvSlightHrPercent(advancedSettings.hrvSlightHrPercent));
     set('hrvSlightHrvPercentInput', clampHrvSlightHrvPercent(advancedSettings.hrvSlightHrvPercent));
+    const driftToggle = document.getElementById('hrvBaselineDriftToggle');
+    if (driftToggle && document.activeElement !== driftToggle) driftToggle.checked = advancedSettings.hrvBaselineDrift !== false;
+    const driftKnobs = document.getElementById('hrvDriftKnobs');
+    if (driftKnobs) driftKnobs.classList.toggle('hidden', advancedSettings.hrvBaselineDrift === false);
+    set('hrvDriftMinutesInput', advancedSettings.hrvDriftMinutes ?? 3);
 }
 
 function saveHrvSettingsUi() {
@@ -9291,6 +9456,9 @@ function saveHrvSettingsUi() {
     advancedSettings.hrvStrongAlonePercent = clampHrvStrongAlonePercent(val('hrvStrongAlonePercentInput'));
     advancedSettings.hrvSlightHrPercent = clampHrvSlightHrPercent(val('hrvSlightHrPercentInput'));
     advancedSettings.hrvSlightHrvPercent = clampHrvSlightHrvPercent(val('hrvSlightHrvPercentInput'));
+    const driftToggle = document.getElementById('hrvBaselineDriftToggle');
+    if (driftToggle) advancedSettings.hrvBaselineDrift = driftToggle.checked !== false;
+    advancedSettings.hrvDriftMinutes = sanitizeSetting('hrvDriftMinutes', val('hrvDriftMinutesInput'));
 }
 
 

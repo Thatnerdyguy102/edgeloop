@@ -79,6 +79,12 @@ function clamp(value, lo, hi) {
     return Math.max(lo, Math.min(hi, value));
 }
 
+function clampWhole(value, lo, hi, fallback) {
+    const n = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, Math.round(n)));
+}
+
 function whole(value, name) {
     const n = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
     if (!Number.isFinite(n)) return HRV_DEFAULTS[name];
@@ -279,14 +285,18 @@ export function updateHrvState(tracker, settings, { now = Date.now(), sessionRun
     // The first minute sets the baseline. After that, calm readings drift it
     // slowly so a later session state is not judged against minute one.
     // A manual baseline stays fixed. An active signal does not teach the
-    // baseline, or the edge would erase itself.
-    if (tracker.baselineLocked && !(cfg.baselineMs > 0) && sessionRunning && rmssd !== null && fresh
-        && !tracker.signal && changePercent !== null && changePercent < cfg.thresholdPercent * 0.35) {
+    // baseline, or the edge would erase itself. Drift can be turned off;
+    // a missing flag stays on, which is what older saves already did.
+    const driftOn = settings.hrvBaselineDrift !== false;
+    const driftMinutes = clampWhole(settings.hrvDriftMinutes, 1, 15, 3);
+    const calmEnough = tracker.baselineLocked && !(cfg.baselineMs > 0) && sessionRunning && rmssd !== null && fresh
+        && !tracker.signal && changePercent !== null && changePercent < cfg.thresholdPercent * 0.35;
+    if (driftOn && calmEnough) {
         const prev = tracker.baselineAdaptAt ?? now;
         const dt = Math.min(5000, Math.max(0, now - prev));
         tracker.baselineAdaptAt = now;
         if (dt > 0 && tracker.baselineMs > 0) {
-            const alpha = 1 - Math.exp(-dt / 180000);
+            const alpha = 1 - Math.exp(-dt / (driftMinutes * 60000));
             tracker.baselineMs = tracker.baselineMs * (1 - alpha) + rmssd * alpha;
         }
     } else if (tracker.baselineLocked) {

@@ -278,6 +278,12 @@
       #appTagline { display: none; }
       #brandTitle { flex-direction: column; align-items: flex-start; }
     }
+    /* Phone stays icon-only. From the width where Local Host sits beside
+       the name, the words come back. A tight row wraps instead of crushing. */
+    .header-label { display: none; white-space: nowrap; }
+    @media (min-width: 640px) {
+      .header-label { display: inline; }
+    }
     #sessionStats { min-width: 0; flex: 1 1 auto; }
     #sessionStats > span { min-width: min-content; }
     @media (max-width: 639px) {
@@ -599,28 +605,28 @@
       <div id="headerTools" class="flex flex-wrap items-center justify-end gap-1 ml-auto">
         <button id="guideBtn" type="button" aria-label="Guide" title="Guide" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          <span class="hidden md:inline">Guide</span>
+          <span class="header-label">Guide</span>
         </button>
 
         <button id="historyBtn" type="button" aria-label="History" title="History" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-slate-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          <span class="hidden md:inline">History</span>
+          <span class="header-label">History</span>
         </button>
 
         <button id="sessionParamsHeaderBtn" type="button" aria-label="Session Setup" title="Session Setup" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span class="hidden md:inline">Setup</span>
+          <span class="header-label">Setup</span>
         </button>
 
         <button id="playerHeaderBtn" type="button" aria-label="Player" title="Player" aria-controls="playerSection" aria-expanded="false" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-sky-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0">
           <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-          <span class="hidden md:inline">Player</span>
+          <span class="header-label">Player</span>
         </button>
 
         <div class="relative shrink-0">
           <button id="partnerShareBtn" type="button" aria-label="Share control" title="Share control" class="bg-purple-950/60 hover:bg-purple-900 border border-purple-800 px-1.5 py-1.5 sm:px-2.5 rounded-xl text-purple-300 transition flex items-center gap-1 text-xs font-semibold cursor-pointer">
             <svg class="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-            <span class="hidden md:inline">Share</span>
+            <span class="header-label">Share</span>
           </button>
           <span id="shareControlBadge" class="hidden absolute -top-1 -right-1 bg-emerald-500 text-slate-950 text-[9px] font-black font-mono px-1 rounded-full shadow-lg border border-emerald-300 animate-pulse pointer-events-none">0</span>
         </div>
@@ -1610,7 +1616,7 @@
       <div class="flex flex-wrap justify-center items-center gap-x-3 gap-y-1">
         <span>© 2026 EdgeLoop.app</span>
         <span>•</span>
-        <span id="appVersion" class="font-mono">v1.1.4.33-fork.28</span>
+        <span id="appVersion" class="font-mono">v1.1.4.33-fork.29</span>
         <span id="devHostBadge" class="hidden font-bold text-amber-300">DEV</span>
         <span>•</span>
         <button id="footerChangelogBtn" type="button" class="hover:text-slate-300 transition underline cursor-pointer">Changelog</button>
@@ -2157,6 +2163,21 @@
               </div>
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">1 to 30. 10 is the usual micro-motion. The intensity slider still scales it. Full Stop ignores this and parks at 0%.</p>
+            <div class="flex justify-between items-center gap-2 pt-1 border-t border-slate-900">
+              <label for="resumeCrawlToggle" class="text-[9px] text-slate-400 font-semibold">Crawl on resume</label>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="resumeCrawlToggle" type="checkbox" checked class="sr-only peer" aria-label="Crawl for a few seconds on every resume">
+                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">On. Every resume, including the Handy power button, starts in the edge slowdown for a few seconds, even if Full Stop is selected. Off, resume uses Full Stop or Crawl as you set them above.</p>
+            <div id="resumeCrawlKnobs" class="flex items-center justify-between text-xs">
+              <label for="resumeCrawlSecondsInput" class="text-[9px] text-slate-400 font-semibold">Hold that for</label>
+              <div class="flex items-center gap-1 font-mono">
+                <input id="resumeCrawlSecondsInput" type="number" min="1" max="30" value="5" class="w-14 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-400 font-bold outline-none">
+                <span class="text-slate-500 text-[10px]">sec</span>
+              </div>
+            </div>
             <div class="flex items-center justify-between pt-1 border-t border-slate-900 text-xs">
               <label for="orgasmSettleSecondsInput" class="text-[9px] text-slate-400 font-semibold">Ease down after orgasm:</label>
               <div class="flex items-center gap-1 font-mono">
@@ -2258,6 +2279,37 @@
               </label>
             </div>
             <p class="text-[9px] text-slate-400 leading-snug">On. A fast rise toward the line eases speed before an edge is counted. When the climb levels off, that ease lets go. Turn it off to leave the speed to the play style. Edge Rider still watches the climb on its own.</p>
+            <div id="spikeBrakeKnobs" class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-900 text-xs">
+              <div class="space-y-0.5">
+                <label for="spikeBrakeNearInput" class="text-[8px] text-slate-400 font-semibold block">Starts after %</label>
+                <input id="spikeBrakeNearInput" type="number" min="20" max="90" value="50" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="spikeBrakeHorizonInput" class="text-[8px] text-slate-400 font-semibold block">Look ahead sec</label>
+                <input id="spikeBrakeHorizonInput" type="number" min="4" max="30" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="spikeBrakeFloorInput" class="text-[8px] text-slate-400 font-semibold block">Ease to %</label>
+                <input id="spikeBrakeFloorInput" type="number" min="20" max="90" value="40" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">Starts after is how far up the band from resting to the line. Look ahead is how soon that climb would hit the line. Ease to is the slowest the brake takes the pattern, as a percent of the speed it would have used. The usual brake is 50, 12 seconds, and 40.</p>
+          </div>
+
+          <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+            <p class="text-xs font-bold text-slate-200">Edge Rider</p>
+            <p class="text-[9px] text-slate-400 leading-snug">Only that play style uses these. The others ignore them. This is not intensity creep.</p>
+            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-900 text-xs">
+              <div class="space-y-0.5">
+                <label for="edgeRiderHoldInput" class="text-[8px] text-slate-400 font-semibold block">Hold at % of the climb</label>
+                <input id="edgeRiderHoldInput" type="number" min="90" max="99" value="96" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="edgeRiderPushInput" class="text-[8px] text-slate-400 font-semibold block">Extra push cap</label>
+                <input id="edgeRiderPushInput" type="number" min="0" max="24" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">96 holds a little under the line. The extra push is the most it adds after a long spell well under that line. 0 adds none.</p>
           </div>
 
           <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
@@ -2273,6 +2325,36 @@
             </div>
             <p id="proportionalCalibrationInfo" class="hidden text-[9px] text-slate-400 leading-snug">Off, the first line stays 4 under a pause and 8 under Finished me. On, a small miss moves that first line less and a large miss moves it more, up to 8 for a pause and 12 for Finished me. Edged still locks the exact heart rate. Live Edge is unchanged.</p>
             <p class="text-[9px] text-slate-400 leading-snug">Off unless you turn it on. This is only the first calibration line. It is not Live Edge.</p>
+          </div>
+
+          <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5">
+            <div class="flex justify-between items-center gap-2">
+              <label for="falseEdgeLoosenToggle" class="text-xs font-bold text-slate-200">Two false edges</label>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="falseEdgeLoosenToggle" type="checkbox" checked class="sr-only peer" aria-label="Raise the line after two Clears close together">
+                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">On. A second Clear inside the window raises this session's line. It still happens when Live Edge is off. It is not saved unless you save thresholds. Off, Clear does not move the line.</p>
+            <div id="falseEdgeKnobs" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-900 text-xs">
+              <div class="space-y-0.5">
+                <label for="falseEdgeWindowInput" class="text-[8px] text-slate-400 font-semibold block">Within min</label>
+                <input id="falseEdgeWindowInput" type="number" min="1" max="10" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="falseEdgeStepInput" class="text-[8px] text-slate-400 font-semibold block">Raise by</label>
+                <input id="falseEdgeStepInput" type="number" min="1" max="10" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="falseEdgeHrCapInput" class="text-[8px] text-slate-400 font-semibold block">Heart-rate cap</label>
+                <input id="falseEdgeHrCapInput" type="number" min="3" max="30" value="15" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+              <div class="space-y-0.5">
+                <label for="falseEdgeHrvCapInput" class="text-[8px] text-slate-400 font-semibold block">HRV cap</label>
+                <input id="falseEdgeHrvCapInput" type="number" min="0" max="24" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-0.5 font-mono text-xs text-center text-slate-200 outline-none">
+              </div>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">Within is how soon the second Clear has to come. Raise by is added to the heart-rate line and to the HRV threshold. Each cap is the most this session can add. The usual rule is 3 minutes, raise by 3, heart-rate cap 15, HRV cap 12.</p>
           </div>
 
           <p class="text-[9px] text-slate-500 leading-snug">Calibration ignores creep and ceiling decay, so the climb is the device. The spike brake stays as you set it. Live Edge stays off until a calibration lock turns it on. Decay and Live Edge are not a good pair. Creep with Live Edge or Edge Rider keeps adding up to the line unless Stop within is on.</p>
@@ -2306,6 +2388,21 @@
             <p class="text-xs font-bold text-slate-200">HRV Edge Detection (RMSSD)</p>
             <p class="text-[9px] text-slate-400 leading-snug">HRV on/off, window, change from baseline, and combine with HR are on the main page, under the heart-rate boxes.</p>
             <p class="text-[9px] text-slate-400 leading-snug">Uses the beat-to-beat (RR) intervals from a chest strap. Off: edges are detected from heart rate only, as before. Needs a monitor that sends RR intervals.</p>
+            <div class="flex justify-between items-center gap-2 pt-1 border-t border-slate-900">
+              <label for="hrvBaselineDriftToggle" class="text-[9px] text-slate-400 font-semibold">Baseline drift</label>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="hrvBaselineDriftToggle" type="checkbox" checked class="sr-only peer" aria-label="Let a calm HRV baseline follow after the first minute">
+                <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">On, after the first minute a calm stretch slowly follows your HRV, so a later reading is not judged against minute one. A manual baseline stays fixed either way. Off, the learned baseline stays put. HRV on/off stays on the main page.</p>
+            <div id="hrvDriftKnobs" class="flex items-center justify-between text-xs">
+              <label for="hrvDriftMinutesInput" class="text-[9px] text-slate-400 font-semibold">Follow time</label>
+              <div class="flex items-center gap-1 font-mono">
+                <input id="hrvDriftMinutesInput" type="number" min="1" max="15" value="3" class="w-14 bg-slate-900 border border-slate-700 rounded-lg py-0.5 text-xs text-center text-purple-400 font-bold outline-none">
+                <span class="text-slate-500 text-[10px]">min</span>
+              </div>
+            </div>
             <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-900 text-xs">
               <div class="space-y-0.5">
                 <label for="hrvSustainSecondsInput" class="text-[8px] text-slate-400 font-semibold block">Hold For (s):</label>

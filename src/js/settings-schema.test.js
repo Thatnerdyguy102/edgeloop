@@ -133,7 +133,18 @@ describe('the bounds are the ones the controls carry', () => {
             creepStopPercentInput: ['creepStopPercent', 5, 40],
             decayEdgeCountInput: ['decayEdgeCount', 1, 10],
             decayBpmInput: ['decayBpm', 1, 5],
-            decayFloorInput: ['decayFloor', 80, 130]
+            decayFloorInput: ['decayFloor', 80, 130],
+            spikeBrakeNearInput: ['spikeBrakeNearPercent', 20, 90],
+            spikeBrakeHorizonInput: ['spikeBrakeHorizon', 4, 30],
+            spikeBrakeFloorInput: ['spikeBrakeFloorPercent', 20, 90],
+            edgeRiderHoldInput: ['edgeRiderHoldPercent', 90, 99],
+            edgeRiderPushInput: ['edgeRiderPushCap', 0, 24],
+            resumeCrawlSecondsInput: ['resumeCrawlSeconds', 1, 30],
+            falseEdgeWindowInput: ['falseEdgeWindowMinutes', 1, 10],
+            falseEdgeStepInput: ['falseEdgeStep', 1, 10],
+            falseEdgeHrCapInput: ['falseEdgeHrCap', 3, 30],
+            falseEdgeHrvCapInput: ['falseEdgeHrvCap', 0, 24],
+            hrvDriftMinutesInput: ['hrvDriftMinutes', 1, 15]
         };
         for (const [id, [name, min, max]] of Object.entries(bounds)) {
             const tag = INDEX.slice(INDEX.indexOf(`id="${id}"`) - 120, INDEX.indexOf(`id="${id}"`) + 160);

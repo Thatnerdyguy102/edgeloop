@@ -16,6 +16,10 @@ const SETTING_KEYS = Object.freeze([
     'endgameType', 'gammaCurve', 'warmupMinutes', 'warmupEnabled', 'orgasmSettleSeconds',
     'edgeStrokeDepth', 'cadenceBreathing', 'milkingWave',
     'handyHwMin', 'handyHwMax', 'handyEndMargin', 'handyConnection', 'proportionalCalibration', 'spikeBrake',
+    'spikeBrakeNearPercent', 'spikeBrakeHorizon', 'spikeBrakeFloorPercent',
+    'edgeRiderHoldPercent', 'edgeRiderPushCap',
+    'resumeCrawl', 'resumeCrawlSeconds',
+    'falseEdgeLoosen', 'falseEdgeWindowMinutes', 'falseEdgeStep', 'falseEdgeHrCap', 'falseEdgeHrvCap',
     'stallGuard', 'stallGuardSeconds', 'stallPauseSeconds', 'ceilingBehaviour', 'crawlPercent', 'edgeHoldPercent',
     'trainHoldSeconds', 'trainEdges', 'calibrationPrimaryHr',
     'hrStaleSeconds', 'hrAutoResume',
@@ -25,7 +29,8 @@ const SETTING_KEYS = Object.freeze([
     'scriptSecondChannel', 'scriptVideoEnd', 'scriptContinueAfterVideo', 'scriptClimaxRampSeconds', 'scriptClimaxSeconds', 'scriptClimaxEaseSeconds', 'playerHudPin',
     'vacuglideRole', 'vacuglideMaxCap', 'vacuglideValvePulseMs',
     'adaptiveDecay', 'decayEdgeCount', 'decayBpm', 'decayFloor',
-    'voiceEnabled', 'micEnabled', 'micSensitivityThreshold', 'micBoostMaxBpm'
+    'voiceEnabled', 'micEnabled', 'micSensitivityThreshold', 'micBoostMaxBpm',
+    'hrvBaselineDrift', 'hrvDriftMinutes'
 ]);
 
 const ROLES = Object.freeze(['primary', 'secondary', 'off']);

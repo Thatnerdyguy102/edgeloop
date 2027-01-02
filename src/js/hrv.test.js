@@ -153,6 +153,20 @@ describe('baseline and signal', () => {
         assert.equal(dropped.snap.signal, true);
         assert.ok(Math.abs(dropped.snap.baselineMs - held) < 1, String(dropped.snap.baselineMs));
     });
+
+    it('leaves the learned baseline put when drift is off', () => {
+        const tr = createHrvTracker();
+        const learned = run(tr, varied(30, 1000, 40), 0);
+        const before = learned.snap.baselineMs;
+        let t = learned.t;
+        let snap;
+        for (let i = 0; i < 40; i++) {
+            pushRrIntervals(tr, [1000 + (i % 2 ? 10 : -10)], t);
+            snap = updateHrvState(tr, { ...settings, hrvBaselineDrift: false }, { now: t, sessionRunning: true });
+            t += 5000;
+        }
+        assert.ok(Math.abs(snap.baselineMs - before) < 0.01, `${snap.baselineMs} moved from ${before}`);
+    });
 });
 
 describe('combining HRV with HR', () => {

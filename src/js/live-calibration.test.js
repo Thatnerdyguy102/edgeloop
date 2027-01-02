@@ -308,4 +308,20 @@ describe('false edges', () => {
         const later = noteFalseEdge(c, 2000 + 180001);
         assert.equal(later.loosened, false);
     });
+
+    it('a lower cap stops the raise, and a zero HRV cap leaves HRV alone', () => {
+        const c = createLiveCalibration();
+        c.enabled = true;
+        syncLiveCalibration(c, { minHr: 70, maxHr: 140, dualMaxHr: 125, hrvThreshold: 30, target: 'single', baseHr: 140 });
+        noteFalseEdge(c, 1000, { hrStep: 3, hrvStep: 3, hrCap: 3, hrvCap: 0 });
+        const second = noteFalseEdge(c, 2000, { hrStep: 3, hrvStep: 3, hrCap: 3, hrvCap: 0 });
+        assert.equal(second.loosened, true);
+        assert.equal(appliedLiveHr(c, 140, 70, 'single', 'endless'), 143);
+        assert.equal(appliedLiveHrv(c, 30, 'endless'), 30);
+        noteFalseEdge(c, 3000, { hrStep: 3, hrvStep: 3, hrCap: 3, hrvCap: 0 });
+        const fourth = noteFalseEdge(c, 4000, { hrStep: 3, hrvStep: 3, hrCap: 3, hrvCap: 0 });
+        assert.equal(fourth.loosened, true);
+        assert.equal(fourth.hrLift, 3);
+        assert.equal(appliedLiveHr(c, 140, 70, 'single', 'endless'), 143);
+    });
 });

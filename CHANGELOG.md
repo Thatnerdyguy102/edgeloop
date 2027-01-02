@@ -4,6 +4,15 @@ All notable changes to EdgeLoop are documented here. Entries are grouped by
 the area of the app they touch; forum reports that prompted a change are
 credited by username.
 
+## 1.1.4.33-fork.29
+
+- **The spike brake can be tuned.** It is still on, under Guards & logics. Starts after is how far up the band from resting to the line. Look ahead is how soon that climb would hit the line. Ease to is the slowest the brake takes the pattern. The usual brake is 50, 12 seconds, and 40. Turn it off and those numbers do nothing. Edge Rider still watches the climb on its own.
+- **Edge Rider hold and extra push sit on that same tab.** 96 holds a little under the line. 12 is the most extra push. 0 adds none. Other play styles ignore them. This is not intensity creep.
+- **Resume can skip the crawl.** On, every resume, including the Handy power button, still starts in the edge slowdown for a few seconds, even if Full Stop is selected. That hold is 5 seconds unless you change it. Off, resume uses Full Stop or Crawl as you set them.
+- **Two false edges can leave the line alone.** On, a second Clear inside the window still raises this session's line. The usual rule is 3 minutes, raise by 3, heart-rate cap 15, HRV cap 12. It is not saved unless you save thresholds. It still happens when Live Edge is off. Off, Clear does not move the line.
+- **HRV baseline drift can stay put.** On, after the first minute a calm stretch still follows slowly. 3 minutes is the usual follow. A manual baseline stays fixed either way. Off, the learned baseline does not drift. HRV on/off stays on the main page.
+- **Title buttons say what they are from a tablet up.** Guide, History, Setup, Player, and Share show beside the icons once Local Host sits beside the name. A phone still shows the icons. A tight row wraps instead of crushing.
+
 ## 1.1.4.33-fork.28
 
 - **Edge Rider is a new play style, and it is marked experimental.** It tries to hold you just under the heart rate you set, for a long edge, instead of racing to the next one. A fast climb eases the speed. A long spell well under the line adds a little push, and that push is capped. That push is not intensity creep. Over the line it backs off and shortens the stroke. Crawl, Full Stop, and the stall guard do not replace it. Room noise does not speed it up. The other play styles are unchanged when this one is not selected.

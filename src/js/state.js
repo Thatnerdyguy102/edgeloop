@@ -258,6 +258,25 @@ export const advancedSettings = {
     // On: a fast climb toward the line eases speed before the edge is counted.
     // Missing on an older save stays on, which is what the app already did.
     spikeBrake: true,
+    // How far up the band from rest to the line before the brake looks.
+    // 50, a 12 second look-ahead, and easing to 40% is the original brake.
+    spikeBrakeNearPercent: 50,
+    spikeBrakeHorizon: 12,
+    spikeBrakeFloorPercent: 40,
+    // Edge Rider only. 96 holds a little under the line. 12 is the most
+    // extra push after a long spell well under. 0 adds none.
+    edgeRiderHoldPercent: 96,
+    edgeRiderPushCap: 12,
+    // Every resume used to crawl for 5 seconds, even with Full Stop selected.
+    resumeCrawl: true,
+    resumeCrawlSeconds: 5,
+    // A second Clear inside the window raises this session's line. The
+    // original rule is 3 minutes, +3, heart-rate cap 15, HRV cap 12.
+    falseEdgeLoosen: true,
+    falseEdgeWindowMinutes: 3,
+    falseEdgeStep: 3,
+    falseEdgeHrCap: 15,
+    falseEdgeHrvCap: 12,
     stallGuard: true,
     stallGuardSeconds: 20,
     stallPauseSeconds: 8,
@@ -342,6 +361,10 @@ export const advancedSettings = {
     hrvStrongAlonePercent: 150,
     hrvSlightHrPercent: 20,
     hrvSlightHrvPercent: 90,
+    // After the first minute, a calm HRV reading slowly follows. A manual
+    // baseline stays fixed either way. 3 minutes is the original follow.
+    hrvBaselineDrift: true,
+    hrvDriftMinutes: 3,
     // Intensity slider points removed when a live calibration press finds no
     // visible edge. 0 turns the ease off.
     liveCalibrationEase: 5,

@@ -288,6 +288,8 @@ export function calculateEngineOutputs({
     riderHrvRate = 0,
     riderHrvScore = 0,
     riderUnderSeconds = 0,
+    riderSetpoint = 0.96,
+    riderPushCap = 12,
     ruinHoldSeconds = 0,
     strokeMode,
     oracleState = 'IDLE',
@@ -547,7 +549,9 @@ export function calculateEngineOutputs({
             hrRate: riderHrRate,
             hrvRate: riderHrvRate,
             hrvScore: riderHrvScore,
-            underSeconds: riderUnderSeconds
+            underSeconds: riderUnderSeconds,
+            setpoint: riderSetpoint,
+            pushCap: riderPushCap
         });
         primaryPercent = rider.primary;
         secondaryPercent = rider.secondary;

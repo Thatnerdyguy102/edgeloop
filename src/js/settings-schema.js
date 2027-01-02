@@ -234,6 +234,18 @@ export const SETTING_SANITIZERS = {
     handyConnection: oneOf('handyConnection', ['auto', 'newer', 'legacy']),
     proportionalCalibration: boolean('proportionalCalibration'),
     spikeBrake: boolean('spikeBrake'),
+    spikeBrakeNearPercent: wholeNumber('spikeBrakeNearPercent', 20, 90),
+    spikeBrakeHorizon: wholeNumber('spikeBrakeHorizon', 4, 30),
+    spikeBrakeFloorPercent: wholeNumber('spikeBrakeFloorPercent', 20, 90),
+    edgeRiderHoldPercent: wholeNumber('edgeRiderHoldPercent', 90, 99),
+    edgeRiderPushCap: wholeNumber('edgeRiderPushCap', 0, 24),
+    resumeCrawl: boolean('resumeCrawl'),
+    resumeCrawlSeconds: wholeNumber('resumeCrawlSeconds', 1, 30),
+    falseEdgeLoosen: boolean('falseEdgeLoosen'),
+    falseEdgeWindowMinutes: wholeNumber('falseEdgeWindowMinutes', 1, 10),
+    falseEdgeStep: wholeNumber('falseEdgeStep', 1, 10),
+    falseEdgeHrCap: wholeNumber('falseEdgeHrCap', 3, 30),
+    falseEdgeHrvCap: wholeNumber('falseEdgeHrvCap', 0, 24),
 
     stallGuard: boolean('stallGuard'),
     stallGuardSeconds: (value) => clampStallGuardSeconds(value),
@@ -283,7 +295,9 @@ export const SETTING_SANITIZERS = {
     hrvDirection: (value) => resolveHrvDirection(value),
     hrvStrongAlonePercent: (value) => clampHrvStrongAlonePercent(value),
     hrvSlightHrPercent: (value) => clampHrvSlightHrPercent(value),
-    hrvSlightHrvPercent: (value) => clampHrvSlightHrvPercent(value)
+    hrvSlightHrvPercent: (value) => clampHrvSlightHrvPercent(value),
+    hrvBaselineDrift: boolean('hrvBaselineDrift'),
+    hrvDriftMinutes: wholeNumber('hrvDriftMinutes', 1, 15)
 };
 
 // Run every sanitizer over a settings object, in place. Returns the names

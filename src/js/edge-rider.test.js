@@ -48,11 +48,30 @@ describe('edge rider', () => {
         const early = edgeRiderFrame({ sensor: 0.7, hrvScore: 0.95 });
         assert.ok(early.primary < plain.primary);
     });
+
+    it('a push cap of 0 adds nothing, and a lower hold is slower at the same pulse', () => {
+        const stuck = edgeRiderFrame({ sensor: 0.4, underSeconds: 0, pushCap: 0 });
+        const longer = edgeRiderFrame({ sensor: 0.4, underSeconds: 20, pushCap: 0 });
+        assert.equal(longer.primary, stuck.primary);
+        const usual = edgeRiderFrame({ sensor: 0.9, setpoint: 0.96 });
+        const lower = edgeRiderFrame({ sensor: 0.9, setpoint: 0.9 });
+        assert.ok(lower.primary < usual.primary, `${lower.primary} should be slower than ${usual.primary}`);
+    });
 });
 
 describe('factory defaults for the new toggles', () => {
     it('leaves the spike brake on and the optional extras off', () => {
         assert.equal(SETTING_DEFAULTS.spikeBrake, true);
+        assert.equal(SETTING_DEFAULTS.spikeBrakeNearPercent, 50);
+        assert.equal(SETTING_DEFAULTS.spikeBrakeHorizon, 12);
+        assert.equal(SETTING_DEFAULTS.spikeBrakeFloorPercent, 40);
+        assert.equal(SETTING_DEFAULTS.edgeRiderHoldPercent, 96);
+        assert.equal(SETTING_DEFAULTS.edgeRiderPushCap, 12);
+        assert.equal(SETTING_DEFAULTS.resumeCrawl, true);
+        assert.equal(SETTING_DEFAULTS.resumeCrawlSeconds, 5);
+        assert.equal(SETTING_DEFAULTS.falseEdgeLoosen, true);
+        assert.equal(SETTING_DEFAULTS.hrvBaselineDrift, true);
+        assert.equal(SETTING_DEFAULTS.hrvDriftMinutes, 3);
         assert.equal(SETTING_DEFAULTS.creepStopNear, false);
         assert.equal(SETTING_DEFAULTS.creepStopPercent, 15);
         assert.equal(SETTING_DEFAULTS.intensityCreep, false);
